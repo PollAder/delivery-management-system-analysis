@@ -1,0 +1,23 @@
+{
+  "eventId": "00000000-0000-4000-8000-000000000004",
+  "eventType": "OrderCompleted",
+  "eventVersion": "1.0",
+  "occurredAt": "2026-07-20T12:12:00Z",
+  "producer": "Order Service",
+  "correlationId": "aaaaaaaa-0000-4000-8000-000000000001",
+  "causationId": "10000000-0000-4000-8000-000000000004",
+  "traceId": "00000000000000000000000000000004",
+  "aggregateType": "Order",
+  "aggregateId": "11111111-1111-4111-8111-111111111111",
+  "partitionKey": "11111111-1111-4111-8111-111111111111",
+  "payload": {
+    "orderId": "11111111-1111-4111-8111-111111111111",
+    "status": "COMPLETED"
+  },
+  "metadata": {
+    "aggregateVersion": 4,
+    "dataClassification": "INTERNAL",
+    "replayed": false
+  }
+}
+

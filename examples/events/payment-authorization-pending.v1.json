@@ -1,0 +1,24 @@
+{
+  "eventId": "00000000-0000-4000-8000-000000000005",
+  "eventType": "PaymentAuthorizationPending",
+  "eventVersion": "1.0",
+  "occurredAt": "2026-07-20T12:15:00Z",
+  "producer": "Payment Service",
+  "correlationId": "cccccccc-0000-4000-8000-000000000003",
+  "causationId": "10000000-0000-4000-8000-000000000005",
+  "traceId": "00000000000000000000000000000005",
+  "aggregateType": "Payment",
+  "aggregateId": "22222222-2222-4222-8222-222222222222",
+  "partitionKey": "22222222-2222-4222-8222-222222222222",
+  "payload": {
+    "paymentId": "22222222-2222-4222-8222-222222222222",
+    "orderId": "11111111-1111-4111-8111-111111111111",
+    "status": "PENDING"
+  },
+  "metadata": {
+    "aggregateVersion": 5,
+    "dataClassification": "INTERNAL",
+    "replayed": false
+  }
+}
+

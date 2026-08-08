@@ -1,0 +1,101 @@
+@startuml
+title Delivery Management System - C4 Container View
+left to right direction
+skinparam shadowing false
+skinparam linetype ortho
+skinparam packageStyle rectangle
+skinparam rectangle {
+  BackgroundColor #E0F2FE
+  BorderColor #0369A1
+  FontColor #0F172A
+}
+skinparam database {
+  BackgroundColor #DCFCE7
+  BorderColor #15803D
+  FontColor #0F172A
+}
+skinparam queue {
+  BackgroundColor #F3E8FF
+  BorderColor #7E22CE
+  FontColor #0F172A
+}
+
+' OpenSpec: architecture, microservices, integrations, security
+' OpenAPI: all canonical service tags and operationIds
+' AsyncAPI: eight event-family channels
+' DB schema: order_service, payment_service, warehouse_service, delivery_service, courier_service, assignment_service, notification_adapter_service, map_adapter_service
+' ADR: ADR-001, ADR-002, ADR-003, ADR-004, ADR-010, ADR-011
+
+actor "Customers and authorized human actors" as people
+rectangle "Upstream commerce channel" as commerce #F1F5F9
+rectangle "Trusted Identity Provider\nApproach not specified" as identity #F1F5F9
+rectangle "Payment Provider" as pay_provider #F1F5F9
+rectangle "Notification Service" as notify_provider #F1F5F9
+rectangle "Map Provider" as map_provider #F1F5F9
+
+package "Delivery Management System" {
+  rectangle "Order Service\nOrder intent, Customer/Address, lifecycle,\ncancellation convergence" as order
+  rectangle "Payment Service\nAuthorization, voiding, reconciliation" as payment
+  rectangle "Warehouse Service\nPreparation state and checks" as warehouse
+  rectangle "Delivery Service\nDelivery lifecycle and confirmation" as delivery
+  rectangle "Courier Service\nCourier eligibility, availability, reservation" as courier
+  rectangle "Assignment Service\nCandidate selection, offers, responses, expiry" as assignment
+  rectangle "Notification Adapter Service\nNotification request translation and attempts" as notification
+  rectangle "Map Adapter Service\nProvider isolation and safe cache" as map
+  queue "Kafka\nCanonical domain-event families\nAt-least-once delivery" as kafka
+
+  database "order_service\nPostgreSQL\nOrder Service only" as db_order
+  database "payment_service\nPostgreSQL\nPayment Service only" as db_payment
+  database "warehouse_service\nPostgreSQL\nWarehouse Service only" as db_warehouse
+  database "delivery_service\nPostgreSQL\nDelivery Service only" as db_delivery
+  database "courier_service\nPostgreSQL\nCourier Service only" as db_courier
+  database "assignment_service\nPostgreSQL\nAssignment Service only" as db_assignment
+  database "notification_adapter_service\nPostgreSQL\nNotification Adapter Service only" as db_notification
+  database "map_adapter_service\nPostgreSQL\nMap Adapter Service only" as db_map
+}
+
+people --> order : REST - Order commands/queries
+people --> warehouse : REST - Warehouse Employee actions
+people --> delivery : REST - Delivery actions/confirmation
+people --> courier : REST - Courier availability
+people --> assignment : REST - Assignment response
+people --> payment : REST - authorized Support reconciliation
+commerce --> order : REST - authenticated Order intent
+identity --> order : Trusted identity/tokens
+
+order --> db_order : Reads/writes owned data
+payment --> db_payment : Reads/writes owned data
+warehouse --> db_warehouse : Reads/writes owned data
+delivery --> db_delivery : Reads/writes owned data
+courier --> db_courier : Reads/writes owned data
+assignment --> db_assignment : Reads/writes owned data
+notification --> db_notification : Reads/writes owned data
+map --> db_map : Reads/writes owned data
+
+order ..> kafka : Publishes/consumes Order and fulfillment facts
+payment ..> kafka : Consumes Order; publishes Payment facts
+warehouse ..> kafka : Consumes Order/Payment; publishes preparation facts
+delivery ..> kafka : Consumes preparation/Assignment; publishes Delivery facts
+courier ..> kafka : Consumes Assignment/Delivery; publishes Courier facts
+assignment ..> kafka : Consumes Delivery/Courier; publishes Assignment facts
+notification ..> kafka : Consumes business facts; publishes notification failures
+map ..> kafka : Publishes operationally material lookup failures
+
+assignment --> courier : REST - authoritative candidate query
+assignment --> map : REST - immediate route estimate
+delivery --> map : REST - immediate location operation
+payment --> pay_provider : Documented provider integration
+notification --> notify_provider : Documented provider integration
+map --> map_provider : Documented provider integration
+
+note bottom of kafka
+No API Gateway is documented. REST ingress is shown directly to owning services.
+No service reads or writes another service's database.
+end note
+
+legend bottom
+  Solid arrow = synchronous REST or documented external integration.
+  Dashed arrow = asynchronous Kafka event-family communication.
+  Green database = one exclusively owned PostgreSQL schema; zero shared business databases.
+endlegend
+@enduml

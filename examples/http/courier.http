@@ -1,0 +1,49 @@
+@baseUrl = http://localhost:8080
+@accessToken = synthetic-access-token
+@courierId = 8826ea1b-47b3-4dc4-905c-9b27a47a0434
+@assignmentId = 59f6871f-b22f-4c6e-8311-cf3a7812fca9
+@correlationId = 62db2067-bb2c-4f20-a8e4-cbf30e77939e
+
+### List available Couriers — expect 200 (listCouriers)
+GET {{baseUrl}}/v1/couriers?pageSize=20&status=AVAILABLE&sort=updatedAt
+Authorization: Bearer {{accessToken}}
+X-Request-ID: c5ec4875-92ad-4075-aa96-03ae1a3dd4bf
+X-Correlation-ID: {{correlationId}}
+
+### Retrieve Courier — expect 200 and ETag (getCourier)
+GET {{baseUrl}}/v1/couriers/{{courierId}}
+Authorization: Bearer {{accessToken}}
+X-Request-ID: 66e7aa18-31a3-46ad-a878-88f89e868b19
+X-Correlation-ID: {{correlationId}}
+
+### Change availability — expect 200 (changeCourierAvailability)
+POST {{baseUrl}}/v1/couriers/{{courierId}}/availability-changes
+Authorization: Bearer {{accessToken}}
+X-Request-ID: 09d7b8da-b1c6-4bcc-a442-b56932f2302f
+X-Correlation-ID: {{correlationId}}
+Idempotency-Key: courier-availability-demo-20260808-01
+If-Match: "4"
+Content-Type: application/json
+
+{"targetStatus":"AVAILABLE","reasonCategory":"STARTING_AVAILABILITY"}
+
+### Retrieve Assignment — expect 200 and ETag (getAssignment)
+GET {{baseUrl}}/v1/assignments/{{assignmentId}}
+Authorization: Bearer {{accessToken}}
+X-Request-ID: b06c4092-f6f7-488e-83e2-dbca2e6bbbc9
+X-Correlation-ID: {{correlationId}}
+
+### Accept offered Assignment — expect 200 (acceptAssignment)
+POST {{baseUrl}}/v1/assignments/{{assignmentId}}/acceptances
+Authorization: Bearer {{accessToken}}
+X-Request-ID: 8885726e-7931-4fa3-b6f2-e7cfd83c4276
+X-Correlation-ID: {{correlationId}}
+Idempotency-Key: assignment-accept-demo-20260808-01
+If-Match: "1"
+Content-Type: application/json
+
+{"courierId":"{{courierId}}"}
+
+### Assignment-creation limitation
+# Initial Courier Assignment is produced by event choreography; OpenAPI exposes no create-Assignment command.
+

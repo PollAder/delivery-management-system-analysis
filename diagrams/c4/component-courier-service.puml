@@ -1,0 +1,51 @@
+@startuml
+title Courier Service - C4 Component View
+left to right direction
+skinparam shadowing false
+skinparam linetype ortho
+skinparam componentStyle rectangle
+
+' OpenSpec: microservices Courier Service, domain-model Courier
+' OpenAPI: listCouriers, getCourier, changeCourierAvailability
+' AsyncAPI: CourierReservationRequested, Assignment lifecycle, Delivery outcomes, CourierAvailabilityChanged, CourierReserved, CourierReservationRejected
+' DB schema: courier_service
+' BR: BR-010, BR-011, BR-012, BR-025, BR-031
+' ADR: ADR-011, ADR-012, ADR-014
+
+package "Courier Service" {
+  component "REST Interface\nCourier/admin queries and availability command" as api
+  component "Availability Management\nEligibility and canonical Courier status" as availability
+  component "Reservation Management\nOne active reservation enforcement" as reservation
+  component "Commitment Synchronization\nAssignment/Delivery outcome handling" as commitment
+  component "Idempotency and Concurrency\nCommand/event safety and versions" as safety
+  component "Event Consumer and Inbox" as consumer
+  component "Outbox Publishing\nOwned Courier facts" as outbox
+  component "Persistence and History" as persistence
+}
+actor Courier as courier_actor
+rectangle "Assignment Service" as assignment
+database "courier_service\nPostgreSQL" as db
+queue "Kafka" as kafka
+
+courier_actor --> api : REST
+assignment --> api : REST - authoritative candidate query
+api --> availability : Availability change/query
+kafka ..> consumer : Reservation request, Assignment and Delivery outcomes
+consumer --> reservation : Reserve/release candidate
+consumer --> commitment : Synchronize commitment
+availability --> safety : Idempotency / version check
+reservation --> safety : Unique active reservation
+availability --> persistence : Persist Courier state and History
+reservation --> persistence : Persist reservation
+commitment --> persistence : Persist commitment state and History
+safety --> persistence : Safety records
+persistence --> db : Exclusive schema access
+availability --> outbox : Availability facts
+reservation --> outbox : Reservation outcome facts
+outbox ..> kafka : Courier lifecycle events
+
+note bottom of commitment
+Assignment Service—not Courier Service—owns Assignment offers, acceptance,
+decline, expiry, and Assignment status. Courier Service owns reservation and Courier status.
+end note
+@enduml

@@ -1,0 +1,237 @@
+﻿@startuml
+title Delivery Management System - Logical Data Model
+left to right direction
+hide methods
+hide stereotypes
+skinparam shadowing false
+skinparam linetype ortho
+skinparam packageStyle rectangle
+skinparam class {
+  BackgroundColor #F8FAFC
+  BorderColor #334155
+  ArrowColor #475569
+  FontColor #0F172A
+}
+
+package "order_service\nOwner: Order Service" as lpkg_order #E0F2FE {
+  entity "customers" as l_customers {
+    * id <<PK>>
+    --
+    display_name
+    verified_contact_channels
+    version
+    created_at
+    updated_at
+    deleted_at
+  }
+  entity "addresses" as l_addresses {
+    * id <<PK>>
+    --
+    customer_id <<FK>>
+    validation_status
+    structured address fields
+    created_at
+    updated_at
+    deleted_at
+  }
+  entity "orders" as l_orders {
+    * id <<PK>>
+    --
+    customer_id <<FK>>
+    address_snapshot
+    status
+    fulfillment_amount
+    currency
+    version
+    lifecycle timestamps
+  }
+  entity "order_items" as l_order_items {
+    * id <<PK>>
+    --
+    order_id <<FK>>
+    external_product_reference <<UK with order_id>>
+    display_description
+    quantity
+  }
+  entity "order_history" as l_order_history {
+    * id <<PK>>
+    --
+    aggregate_id <<FK>>
+    previous_status
+    new_status
+    transitioned_at
+    actor_type
+  }
+}
+package "payment_service\nOwner: Payment Service" as lpkg_payment #F3E8FF {
+  entity "payments" as l_payments {
+    * id <<PK>>
+    --
+    order_id <<UK; logical reference>>
+    provider_idempotency_key <<UK>>
+    provider_reference <<conditional UK>>
+    fulfillment_amount
+    currency
+    status
+    version
+    authorization/reconciliation timestamps
+  }
+  entity "payment_history" as l_payment_history {
+    * id <<PK>>
+    --
+    aggregate_id <<FK>>
+    previous_status
+    new_status
+    transitioned_at
+  }
+}
+package "warehouse_service\nOwner: Warehouse Service" as lpkg_warehouse #FEF3C7 {
+  entity "preparations" as l_preparations {
+    * id <<PK>>
+    --
+    order_id <<UK; logical reference>>
+    status
+    assigned_warehouse_employee_id
+    preparation checks
+    version
+    lifecycle timestamps
+  }
+  entity "preparation_history" as l_preparation_history {
+    * id <<PK>>
+    --
+    aggregate_id <<FK>>
+    previous_status
+    new_status
+    transitioned_at
+  }
+}
+package "delivery_service\nOwner: Delivery Service" as lpkg_delivery #DCFCE7 {
+  entity "deliveries" as l_deliveries {
+    * id <<PK>>
+    --
+    order_id <<UK; logical reference>>
+    current_assignment_id <<logical reference>>
+    address_snapshot
+    status
+    version
+    pickup/delivery/confirmation timestamps
+  }
+  entity "delivery_history" as l_delivery_history {
+    * id <<PK>>
+    --
+    aggregate_id <<FK>>
+    previous_status
+    new_status
+    transitioned_at
+  }
+}
+package "courier_service\nOwner: Courier Service" as lpkg_courier #FFE4E6 {
+  entity "couriers" as l_couriers {
+    * id <<PK>>
+    --
+    identity_reference <<UK>>
+    current_commitment_reference <<logical reference>>
+    status
+    capability_codes
+    service_area_codes
+    version
+    created_at
+    updated_at
+    deleted_at
+  }
+  entity "courier_reservations" as l_reservations {
+    * id <<PK>>
+    --
+    reservation_request_id <<UK>>
+    courier_id <<FK>>
+    delivery_id <<logical reference>>
+    reservation lifecycle timestamps
+  }
+  entity "courier_history" as l_courier_history {
+    * id <<PK>>
+    --
+    aggregate_id <<FK>>
+    previous_status
+    new_status
+    transitioned_at
+  }
+}
+package "assignment_service\nOwner: Assignment Service" as lpkg_assignment #EDE9FE {
+  entity "assignments" as l_assignments {
+    * id <<PK>>
+    --
+    delivery_id <<logical reference; UK with attempt_number>>
+    courier_id <<logical reference>>
+    reservation_request_id <<UK>>
+    status
+    attempt_number
+    version
+    offer/response/completion timestamps
+  }
+  entity "assignment_history" as l_assignment_history {
+    * id <<PK>>
+    --
+    aggregate_id <<FK>>
+    previous_status
+    new_status
+    transitioned_at
+  }
+}
+package "notification_adapter_service\nOwner: Notification Adapter Service" as lpkg_notification #F1F5F9 {
+  entity "notification_attempts" as l_notification_attempts {
+    * id <<PK>>
+    --
+    source_event_id <<logical event reference>>
+    channel <<UK with source_event_id, attempt_number>>
+    attempt_number
+    provider_reference
+    lifecycle timestamps
+    version
+  }
+}
+package "map_adapter_service\nOwner: Map Adapter Service" as lpkg_map #F1F5F9 {
+  entity "map_lookups" as l_map_lookups {
+    * id <<PK>>
+    --
+    lookup_type <<UK with request_hash>>
+    request_hash
+    provider_reference
+    coordinates / route measures
+    observed_at
+    expires_at
+    version
+  }
+}
+
+l_customers ||--o{ l_addresses : FK customer_id
+l_customers ||--o{ l_orders : FK customer_id
+l_orders ||--|{ l_order_items : FK order_id
+l_orders ||--o{ l_order_history : FK aggregate_id
+l_payments ||--o{ l_payment_history : FK aggregate_id
+l_preparations ||--o{ l_preparation_history : FK aggregate_id
+l_deliveries ||--o{ l_delivery_history : FK aggregate_id
+l_couriers ||--o{ l_reservations : FK courier_id
+l_couriers ||--o{ l_courier_history : FK aggregate_id
+l_assignments ||--o{ l_assignment_history : FK aggregate_id
+
+l_payments }o..|| l_orders : order_id - logical reference only\nno database foreign key
+l_preparations }o..|| l_orders : order_id - logical reference only\nno database foreign key
+l_deliveries }o..|| l_orders : order_id - logical reference only\nno database foreign key
+l_deliveries }o..o| l_assignments : current_assignment_id - logical reference only\nno database foreign key
+l_reservations }o..|| l_deliveries : delivery_id - logical reference only\nno database foreign key
+l_couriers }o..o| l_assignments : current_commitment_reference - logical reference only\nno database foreign key
+l_assignments }o..|| l_deliveries : delivery_id - logical reference only\nno database foreign key
+l_assignments }o..|| l_couriers : courier_id - logical reference only\nno database foreign key
+
+note bottom of l_notification_attempts
+source_event_id references a Kafka event identity.
+It does not identify or own a target business row.
+end note
+
+legend bottom
+  Solid line = SQL foreign key inside one service-owned schema.
+  Dashed line = logical reference only; no database foreign key.
+  Cross-cutting idempotency, outbox, and inbox tables are shown in service physical ERDs.
+endlegend
+@enduml
+

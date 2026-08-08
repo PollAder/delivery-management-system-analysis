@@ -1,0 +1,132 @@
+﻿@startuml
+title Order Service - Physical ERD (order_service)
+left to right direction
+hide methods
+hide stereotypes
+skinparam shadowing false
+skinparam linetype ortho
+skinparam packageStyle rectangle
+skinparam class {
+  BackgroundColor #F8FAFC
+  BorderColor #334155
+  ArrowColor #475569
+  FontColor #0F172A
+}
+
+package "order_service\nExclusive owner: Order Service" as pkg_order #E0F2FE {
+  entity "customers" as os_customers {
+    * id : uuid <<PK>>
+    --
+    display_name : varchar(200)
+    verified_contact_channels : jsonb
+    consent_reference : varchar(200)
+    privacy_metadata : jsonb
+    version : bigint
+    created_at : timestamptz
+    updated_at : timestamptz
+    deleted_at : timestamptz?
+  }
+  entity "addresses" as os_addresses {
+    * id : uuid <<PK>>
+    --
+    customer_id : uuid <<FK>>
+    country_code : char(2)
+    region : varchar(120)?
+    city : varchar(120)
+    street_line_1 : varchar(200)
+    street_line_2 : varchar(200)?
+    postal_code : varchar(20)
+    delivery_instructions : varchar(500)?
+    validation_status : varchar(32)
+    latitude / longitude : numeric?
+    version : bigint
+    created_at / updated_at : timestamptz
+    deleted_at : timestamptz?
+  }
+  entity "orders" as os_orders {
+    * id : uuid <<PK>>
+    --
+    customer_id : uuid <<FK>>
+    id + customer_id <<UK>>
+    address_snapshot : jsonb
+    status : varchar(32)
+    fulfillment_amount : numeric(14,2)
+    currency : char(3)
+    cancellation_requested_at : timestamptz?
+    cancelled_at / completed_at : timestamptz?
+    version : bigint
+    created_at / updated_at : timestamptz
+  }
+  entity "order_items" as os_items {
+    * id : uuid <<PK>>
+    --
+    order_id : uuid <<FK>>
+    order_id + external_product_reference <<UK>>
+    external_product_reference : varchar(128)
+    display_description : varchar(300)
+    quantity : integer
+    handling_metadata : jsonb?
+    created_at : timestamptz
+  }
+  entity "order_history" as os_history {
+    * id : uuid <<PK>>
+    --
+    aggregate_id : uuid <<FK>>
+    event_action_type : varchar(128)
+    previous_status : varchar(32)?
+    new_status : varchar(32)
+    transitioned_at : timestamptz
+    actor_type / actor_id
+    reason_category / reason
+    correlation_id / request_id / causation_id
+    source_service : varchar(100)
+    metadata : jsonb?
+    created_at : timestamptz
+  }
+  entity "idempotency_records" as os_idem {
+    * id : uuid <<PK>>
+    --
+    actor_scope + operation_scope + idempotency_key <<UK>>
+    request_hash : char(64)
+    response_status / response_payload / response_reference
+    processing_state : varchar(32)
+    created_at / completed_at / expires_at : timestamptz
+    correlation_id / request_id : uuid
+  }
+  entity "outbox_events" as os_outbox {
+    * event_id : uuid <<PK>>
+    --
+    aggregate_type / aggregate_id
+    event_type / event_version
+    payload / headers : jsonb
+    correlation_id / causation_id : uuid
+    occurred_at / created_at / published_at : timestamptz
+    retry_count : integer
+    status : varchar(32)
+    last_error : text?
+  }
+  entity "inbox_events" as os_inbox {
+    * id : uuid <<PK>>
+    --
+    event_id + consumer_name <<UK>>
+    message_type : varchar(128)
+    received_at / processed_at : timestamptz
+    processing_status : varchar(32)
+    retry_count : integer
+    payload_hash : char(64)
+    correlation_id : uuid
+    last_error : text?
+  }
+}
+os_customers ||--o{ os_addresses : fk_order_addresses_customer
+os_customers ||--o{ os_orders : fk_order_orders_customer
+os_orders ||--|{ os_items : fk_order_items_order
+os_orders ||--o{ os_history : fk_order_history_order
+legend bottom
+  Solid lines are exact SQL foreign keys. No cross-service foreign key exists.
+  order_items and order_history are immutable by database trigger.
+  Common audit columns created_by, updated_by, correlation_id, and request_id
+  are abbreviated where they do not clarify a relationship.
+endlegend
+@enduml
+

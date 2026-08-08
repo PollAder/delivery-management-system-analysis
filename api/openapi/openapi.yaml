@@ -1,0 +1,1882 @@
+openapi: 3.1.0
+info:
+  title: Delivery Management System REST API
+  version: 1.0.0
+  description: >-
+    REST contract for the OpenSpec-defined services of the Delivery Management
+    System. Business rules, ownership, statuses, security, and architecture are
+    governed by the repository OpenSpec knowledge base.
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: /
+    description: Deployment-specific base URL for the independently deployed service selected by operation tag.
+tags:
+  - name: Order Service
+    description: Customer, Address, Order, OrderItem, and Order History operations owned by Order Service.
+  - name: Payment Service
+    description: Payment query and controlled reconciliation operations owned by Payment Service.
+  - name: Warehouse Service
+    description: Warehouse preparation query and Warehouse Employee command operations owned by Warehouse Service.
+  - name: Delivery Service
+    description: Delivery query, pickup, handoff, confirmation, and failure operations owned by Delivery Service.
+  - name: Courier Service
+    description: Courier query and availability operations owned by Courier Service.
+  - name: Assignment Service
+    description: Assignment query, acceptance, and decline operations owned by Assignment Service.
+  - name: Notification Adapter Service
+    description: Notification delivery-attempt query and controlled retry operations owned by Notification Adapter Service.
+  - name: Map Adapter Service
+    description: Authenticated geocoding and route-estimate operations isolated by Map Adapter Service.
+paths:
+  /v1/customers/{customerId}:
+    get:
+      summary: Get a Customer
+      description: Returns the authenticated Customer or an explicitly authorized Support view with purpose-limited PII.
+      operationId: getCustomer
+      tags: [Order Service]
+      parameters:
+        - $ref: '#/components/parameters/CustomerId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200': {$ref: '#/components/responses/CustomerResponse'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+      security:
+        - humanOAuth: [customers:read]
+  /v1/customers/{customerId}/addresses:
+    get:
+      summary: List Customer Addresses
+      description: Returns an authorized cursor-paginated collection of reusable Addresses owned by Order Service.
+      operationId: listCustomerAddresses
+      tags: [Order Service]
+      parameters:
+        - $ref: '#/components/parameters/CustomerId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Sort'
+      responses:
+        '200': {$ref: '#/components/responses/AddressListResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+      security:
+        - humanOAuth: [addresses:read]
+    post:
+      summary: Create a Customer Address
+      description: Creates a reusable Address for the owning Customer without changing any existing Order or Delivery snapshot under BR-021.
+      operationId: createCustomerAddress
+      tags: [Order Service]
+      parameters:
+        - $ref: '#/components/parameters/CustomerId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AddressInput'}
+            examples:
+              customerAddress: {$ref: '#/components/examples/AddressInputExample'}
+      responses:
+        '201': {$ref: '#/components/responses/AddressResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/BusinessValidation'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+      security:
+        - humanOAuth: [addresses:write]
+  /v1/customers/{customerId}/addresses/{addressId}:
+    get:
+      summary: Get a Customer Address
+      description: Returns one authorized reusable Address owned by Order Service.
+      operationId: getCustomerAddress
+      tags: [Order Service]
+      parameters:
+        - $ref: '#/components/parameters/CustomerId'
+        - $ref: '#/components/parameters/AddressId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200': {$ref: '#/components/responses/AddressResponse'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+      security:
+        - humanOAuth: [addresses:read]
+    patch:
+      summary: Update a Customer Address
+      description: Applies an explicit merge patch to a reusable Address; existing Order and Delivery snapshots remain immutable under BR-021.
+      operationId: updateCustomerAddress
+      tags: [Order Service]
+      parameters:
+        - $ref: '#/components/parameters/CustomerId'
+        - $ref: '#/components/parameters/AddressId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema: {$ref: '#/components/schemas/UpdateAddressRequest'}
+            examples:
+              deliveryInstructions: {$ref: '#/components/examples/UpdateAddressRequestExample'}
+      responses:
+        '200': {$ref: '#/components/responses/AddressResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/BusinessValidation'}
+        '428': {$ref: '#/components/responses/PreconditionRequired'}
+      security:
+        - humanOAuth: [addresses:write]
+  /v1/orders:
+    get:
+      summary: List Orders
+      description: Returns an authorized, cursor-paginated view of Orders owned by Order Service.
+      operationId: listOrders
+      tags: [Order Service]
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/OrderStatusFilter'
+        - $ref: '#/components/parameters/CustomerIdFilter'
+      responses:
+        '200': {$ref: '#/components/responses/OrderListResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+      security:
+        - humanOAuth: [orders:read]
+        - workloadOAuth: [orders:read]
+    post:
+      summary: Create an Order
+      description: Creates one Order with immutable OrderItems, Address snapshot, and fulfillment amount under BR-009, BR-019, and BR-020.
+      operationId: createOrder
+      tags: [Order Service]
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateOrderRequest'}
+            examples:
+              standard: {$ref: '#/components/examples/CreateOrderRequestExample'}
+      responses:
+        '201': {$ref: '#/components/responses/OrderResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/BusinessValidation'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+      security:
+        - humanOAuth: [orders:write]
+  /v1/orders/{orderId}:
+    get:
+      summary: Get an Order
+      description: Returns one authorized Order aggregate view without exposing another service's owned state as authoritative.
+      operationId: getOrder
+      tags: [Order Service]
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200': {$ref: '#/components/responses/OrderResponse'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+      security:
+        - humanOAuth: [orders:read]
+        - workloadOAuth: [orders:read]
+  /v1/orders/{orderId}/cancellations:
+    post:
+      summary: Request Order cancellation
+      description: Creates an idempotent cancellation request subject to BR-004, BR-005, BR-023, BR-032, and BR-037; acceptance does not assert distributed cancellation completion.
+      operationId: requestOrderCancellation
+      tags: [Order Service]
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CancellationRequest'}
+            examples:
+              customerRequest: {$ref: '#/components/examples/CancellationRequestExample'}
+      responses:
+        '202': {$ref: '#/components/responses/CancellationResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/BusinessValidation'}
+        '428': {$ref: '#/components/responses/PreconditionRequired'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+      security:
+        - humanOAuth: [orders:cancel]
+  /v1/payments:
+    get:
+      summary: List Payments
+      description: Returns authorized Payment records owned by Payment Service with cursor pagination and allow-listed filtering.
+      operationId: listPayments
+      tags: [Payment Service]
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/PaymentStatusFilter'
+        - $ref: '#/components/parameters/OrderIdFilter'
+      responses:
+        '200': {$ref: '#/components/responses/PaymentListResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+      security:
+        - humanOAuth: [payments:read]
+        - workloadOAuth: [payments:read]
+  /v1/payments/{paymentId}:
+    get:
+      summary: Get a Payment
+      description: Returns one Payment authorization record without sensitive payment instrument data.
+      operationId: getPayment
+      tags: [Payment Service]
+      parameters:
+        - $ref: '#/components/parameters/PaymentId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200': {$ref: '#/components/responses/PaymentResponse'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+      security:
+        - humanOAuth: [payments:read]
+        - workloadOAuth: [payments:read]
+  /v1/payments/{paymentId}/reconciliation-attempts:
+    post:
+      summary: Reconcile an ambiguous Payment
+      description: Starts a controlled, idempotent provider reconciliation for a Payment that remains PENDING under BR-022 and BR-036.
+      operationId: reconcilePayment
+      tags: [Payment Service]
+      parameters:
+        - $ref: '#/components/parameters/PaymentId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReconciliationRequest'}
+            examples:
+              supportReview: {$ref: '#/components/examples/ReconciliationRequestExample'}
+      responses:
+        '202': {$ref: '#/components/responses/PaymentResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/BusinessValidation'}
+        '428': {$ref: '#/components/responses/PreconditionRequired'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+      security:
+        - humanOAuth: [payments:reconcile]
+  /v1/preparations:
+    get:
+      summary: List warehouse preparations
+      description: Returns Warehouse Service preparation records with pagination, filtering, and deterministic sorting.
+      operationId: listPreparations
+      tags: [Warehouse Service]
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/PreparationStatusFilter'
+        - $ref: '#/components/parameters/OrderIdFilter'
+      responses:
+        '200': {$ref: '#/components/responses/PreparationListResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+      security:
+        - humanOAuth: [preparations:read]
+        - workloadOAuth: [preparations:read]
+  /v1/preparations/{preparationId}:
+    get:
+      summary: Get a warehouse preparation
+      description: Returns one warehouse preparation record owned by Warehouse Service.
+      operationId: getPreparation
+      tags: [Warehouse Service]
+      parameters:
+        - $ref: '#/components/parameters/PreparationId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200': {$ref: '#/components/responses/PreparationResponse'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+      security:
+        - humanOAuth: [preparations:read]
+        - workloadOAuth: [preparations:read]
+  /v1/preparations/{preparationId}/starts:
+    post:
+      summary: Start warehouse preparation
+      description: Starts preparation only when Payment is AUTHORIZED and the transition is allowed by BR-001 and the preparation status model.
+      operationId: startPreparation
+      tags: [Warehouse Service]
+      parameters:
+        - $ref: '#/components/parameters/PreparationId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PreparationStartRequest'}
+            examples:
+              warehouseStart: {$ref: '#/components/examples/PreparationStartRequestExample'}
+      responses:
+        '200': {$ref: '#/components/responses/PreparationResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/BusinessValidation'}
+        '428': {$ref: '#/components/responses/PreconditionRequired'}
+      security:
+        - humanOAuth: [preparations:write]
+  /v1/preparations/{preparationId}/completions:
+    post:
+      summary: Complete warehouse preparation
+      description: Records readiness only after all OrderItems and packaging checks satisfy BR-014.
+      operationId: completePreparation
+      tags: [Warehouse Service]
+      parameters:
+        - $ref: '#/components/parameters/PreparationId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PreparationCompletionRequest'}
+            examples:
+              checksComplete: {$ref: '#/components/examples/PreparationCompletionRequestExample'}
+      responses:
+        '200': {$ref: '#/components/responses/PreparationResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/BusinessValidation'}
+        '428': {$ref: '#/components/responses/PreconditionRequired'}
+      security:
+        - humanOAuth: [preparations:write]
+  /v1/preparations/{preparationId}/failures:
+    post:
+      summary: Record warehouse preparation failure
+      description: Records an allow-listed failure reason and preserves retry eligibility under BR-015, BR-034, and BR-036.
+      operationId: failPreparation
+      tags: [Warehouse Service]
+      parameters:
+        - $ref: '#/components/parameters/PreparationId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FailureRequest'}
+            examples:
+              damagedItem: {$ref: '#/components/examples/FailureRequestExample'}
+      responses:
+        '200': {$ref: '#/components/responses/PreparationResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/BusinessValidation'}
+        '428': {$ref: '#/components/responses/PreconditionRequired'}
+      security:
+        - humanOAuth: [preparations:write]
+  /v1/deliveries:
+    get:
+      summary: List Deliveries
+      description: Returns authorized Delivery records with cursor pagination and allow-listed filters.
+      operationId: listDeliveries
+      tags: [Delivery Service]
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/DeliveryStatusFilter'
+        - $ref: '#/components/parameters/OrderIdFilter'
+      responses:
+        '200': {$ref: '#/components/responses/DeliveryListResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+      security:
+        - humanOAuth: [deliveries:read]
+        - workloadOAuth: [deliveries:read]
+  /v1/deliveries/{deliveryId}:
+    get:
+      summary: Get a Delivery
+      description: Returns one Delivery record and its owned state without treating projections as another service's authority.
+      operationId: getDelivery
+      tags: [Delivery Service]
+      parameters:
+        - $ref: '#/components/parameters/DeliveryId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200': {$ref: '#/components/responses/DeliveryResponse'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+      security:
+        - humanOAuth: [deliveries:read]
+        - workloadOAuth: [deliveries:read]
+  /v1/deliveries/{deliveryId}/pickups:
+    post:
+      summary: Record Delivery pickup
+      description: Records pickup only for the Courier of the ACCEPTED Assignment when preparation is READY under BR-026 and BR-032.
+      operationId: recordDeliveryPickup
+      tags: [Delivery Service]
+      parameters:
+        - $ref: '#/components/parameters/DeliveryId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PickupRequest'}
+            examples:
+              courierPickup: {$ref: '#/components/examples/PickupRequestExample'}
+      responses:
+        '200': {$ref: '#/components/responses/DeliveryResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/BusinessValidation'}
+        '428': {$ref: '#/components/responses/PreconditionRequired'}
+      security:
+        - humanOAuth: [deliveries:execute]
+  /v1/deliveries/{deliveryId}/handoffs:
+    post:
+      summary: Record Delivery handoff
+      description: Records Courier handoff evidence without confirming receipt, as required by BR-027.
+      operationId: recordDeliveryHandoff
+      tags: [Delivery Service]
+      parameters:
+        - $ref: '#/components/parameters/DeliveryId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/HandoffRequest'}
+            examples:
+              customerHandoff: {$ref: '#/components/examples/HandoffRequestExample'}
+      responses:
+        '200': {$ref: '#/components/responses/DeliveryResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/BusinessValidation'}
+        '428': {$ref: '#/components/responses/PreconditionRequired'}
+      security:
+        - humanOAuth: [deliveries:execute]
+  /v1/deliveries/{deliveryId}/confirmations:
+    post:
+      summary: Confirm a Delivery
+      description: Confirms receipt exactly once for the owning Customer or authorized Support Operator under BR-006, BR-007, BR-028, and BR-038.
+      operationId: confirmDelivery
+      tags: [Delivery Service]
+      parameters:
+        - $ref: '#/components/parameters/DeliveryId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConfirmationRequest'}
+            examples:
+              customerConfirmation: {$ref: '#/components/examples/ConfirmationRequestExample'}
+      responses:
+        '200': {$ref: '#/components/responses/DeliveryResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/BusinessValidation'}
+        '428': {$ref: '#/components/responses/PreconditionRequired'}
+      security:
+        - humanOAuth: [deliveries:confirm]
+  /v1/deliveries/{deliveryId}/failures:
+    post:
+      summary: Record Delivery failure
+      description: Records an allow-listed Delivery failure and preserves controlled recovery under BR-034 and BR-036.
+      operationId: failDelivery
+      tags: [Delivery Service]
+      parameters:
+        - $ref: '#/components/parameters/DeliveryId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FailureRequest'}
+            examples:
+              deliveryBlocked: {$ref: '#/components/examples/DeliveryFailureRequestExample'}
+      responses:
+        '200': {$ref: '#/components/responses/DeliveryResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/BusinessValidation'}
+        '428': {$ref: '#/components/responses/PreconditionRequired'}
+      security:
+        - humanOAuth: [deliveries:execute]
+  /v1/couriers:
+    get:
+      summary: List Couriers
+      description: Returns authorized Courier records with cursor pagination and status filtering.
+      operationId: listCouriers
+      tags: [Courier Service]
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/CourierStatusFilter'
+      responses:
+        '200': {$ref: '#/components/responses/CourierListResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+      security:
+        - humanOAuth: [couriers:read]
+        - workloadOAuth: [couriers:read]
+  /v1/couriers/{courierId}:
+    get:
+      summary: Get a Courier
+      description: Returns one authorized Courier record with purpose-limited contact information.
+      operationId: getCourier
+      tags: [Courier Service]
+      parameters:
+        - $ref: '#/components/parameters/CourierId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200': {$ref: '#/components/responses/CourierResponse'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+      security:
+        - humanOAuth: [couriers:read]
+        - workloadOAuth: [couriers:read]
+  /v1/couriers/{courierId}/availability-changes:
+    post:
+      summary: Change Courier availability
+      description: Requests an allowed Courier status transition while preserving reservation, commitment, suspension, and custody rules.
+      operationId: changeCourierAvailability
+      tags: [Courier Service]
+      parameters:
+        - $ref: '#/components/parameters/CourierId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CourierAvailabilityRequest'}
+            examples:
+              becomeAvailable: {$ref: '#/components/examples/CourierAvailabilityRequestExample'}
+      responses:
+        '200': {$ref: '#/components/responses/CourierResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/BusinessValidation'}
+        '428': {$ref: '#/components/responses/PreconditionRequired'}
+      security:
+        - humanOAuth: [couriers:availability]
+  /v1/assignments:
+    get:
+      summary: List Assignments
+      description: Returns authorized Assignment records with cursor pagination and allow-listed filtering.
+      operationId: listAssignments
+      tags: [Assignment Service]
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/AssignmentStatusFilter'
+        - $ref: '#/components/parameters/DeliveryIdFilter'
+        - $ref: '#/components/parameters/CourierIdFilter'
+      responses:
+        '200': {$ref: '#/components/responses/AssignmentListResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+      security:
+        - humanOAuth: [assignments:read]
+        - workloadOAuth: [assignments:read]
+  /v1/assignments/{assignmentId}:
+    get:
+      summary: Get an Assignment
+      description: Returns one Assignment owned by Assignment Service.
+      operationId: getAssignment
+      tags: [Assignment Service]
+      parameters:
+        - $ref: '#/components/parameters/AssignmentId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200': {$ref: '#/components/responses/AssignmentResponse'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+      security:
+        - humanOAuth: [assignments:read]
+        - workloadOAuth: [assignments:read]
+  /v1/assignments/{assignmentId}/acceptances:
+    post:
+      summary: Accept an Assignment
+      description: Accepts an unexpired OFFERED Assignment only for its offered Courier under BR-012 and BR-024.
+      operationId: acceptAssignment
+      tags: [Assignment Service]
+      parameters:
+        - $ref: '#/components/parameters/AssignmentId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AssignmentAcceptanceRequest'}
+            examples:
+              courierAcceptance: {$ref: '#/components/examples/AssignmentAcceptanceRequestExample'}
+      responses:
+        '200': {$ref: '#/components/responses/AssignmentResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/BusinessValidation'}
+        '428': {$ref: '#/components/responses/PreconditionRequired'}
+      security:
+        - humanOAuth: [assignments:respond]
+  /v1/assignments/{assignmentId}/declines:
+    post:
+      summary: Decline an Assignment
+      description: Declines an OFFERED Assignment for its offered Courier and records an allow-listed reason under BR-013 and BR-034.
+      operationId: declineAssignment
+      tags: [Assignment Service]
+      parameters:
+        - $ref: '#/components/parameters/AssignmentId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AssignmentDeclineRequest'}
+            examples:
+              courierDecline: {$ref: '#/components/examples/AssignmentDeclineRequestExample'}
+      responses:
+        '200': {$ref: '#/components/responses/AssignmentResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/BusinessValidation'}
+        '428': {$ref: '#/components/responses/PreconditionRequired'}
+      security:
+        - humanOAuth: [assignments:respond]
+  /v1/notification-attempts:
+    get:
+      summary: List notification delivery attempts
+      description: Returns authorized operational notification-attempt records without treating them as business status.
+      operationId: listNotificationAttempts
+      tags: [Notification Adapter Service]
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Sort'
+        - $ref: '#/components/parameters/NotificationAttemptStatusFilter'
+      responses:
+        '200': {$ref: '#/components/responses/NotificationAttemptListResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+      security:
+        - humanOAuth: [notifications:read]
+  /v1/notification-attempts/{notificationAttemptId}/retries:
+    post:
+      summary: Retry a notification delivery attempt
+      description: Starts a bounded idempotent retry of a retryable failed attempt; it never reverses business state under BR-033.
+      operationId: retryNotificationAttempt
+      tags: [Notification Adapter Service]
+      parameters:
+        - $ref: '#/components/parameters/NotificationAttemptId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NotificationRetryRequest'}
+            examples:
+              supportRetry: {$ref: '#/components/examples/NotificationRetryRequestExample'}
+      responses:
+        '202': {$ref: '#/components/responses/NotificationAttemptResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/BusinessValidation'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+      security:
+        - humanOAuth: [notifications:retry]
+  /v1/geocoding-requests:
+    post:
+      summary: Geocode an Address
+      description: Requests provider-isolated Address validation and geocoding without changing authoritative Order or Address state.
+      operationId: geocodeAddress
+      tags: [Map Adapter Service]
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GeocodingRequest'}
+            examples:
+              deliveryAddress: {$ref: '#/components/examples/GeocodingRequestExample'}
+      responses:
+        '200': {$ref: '#/components/responses/GeocodingResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/BusinessValidation'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '502': {$ref: '#/components/responses/DependencyFailure'}
+        '504': {$ref: '#/components/responses/DependencyTimeout'}
+      security:
+        - workloadOAuth: [maps:geocode]
+  /v1/route-estimates:
+    post:
+      summary: Estimate a route
+      description: Returns an advisory provider-derived route estimate with source and freshness metadata; it is not proof of serviceability.
+      operationId: estimateRoute
+      tags: [Map Adapter Service]
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RouteEstimateRequest'}
+            examples:
+              warehouseToCustomer: {$ref: '#/components/examples/RouteEstimateRequestExample'}
+      responses:
+        '200': {$ref: '#/components/responses/RouteEstimateResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/BusinessValidation'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '502': {$ref: '#/components/responses/DependencyFailure'}
+        '504': {$ref: '#/components/responses/DependencyTimeout'}
+      security:
+        - workloadOAuth: [maps:route]
+components:
+  securitySchemes:
+    humanOAuth:
+      type: oauth2
+      description: Short-lived standards-based human identity token with role and resource authorization enforced by each owning service.
+      flows:
+        authorizationCode:
+          authorizationUrl: https://identity.example.invalid/oauth2/authorize
+          tokenUrl: https://identity.example.invalid/oauth2/token
+          scopes:
+            customers:read: Read the authenticated or explicitly authorized Customer.
+            addresses:read: Read reusable Addresses of the authenticated or explicitly authorized Customer.
+            addresses:write: Create or update reusable Addresses for the authenticated Customer.
+            orders:read: Read authorized Orders.
+            orders:write: Create an Order for the authenticated Customer.
+            orders:cancel: Request eligible Order cancellation.
+            payments:read: Read authorized Payment records.
+            payments:reconcile: Reconcile ambiguous Payments as an authorized Support Operator.
+            preparations:read: Read assigned preparation records.
+            preparations:write: Perform Warehouse Employee preparation actions.
+            deliveries:read: Read authorized Deliveries.
+            deliveries:execute: Perform committed Courier Delivery actions.
+            deliveries:confirm: Confirm receipt as the owning Customer or authorized Support Operator.
+            couriers:read: Read authorized Courier records.
+            couriers:availability: Change the authenticated or administratively authorized Courier availability.
+            assignments:read: Read authorized Assignments.
+            assignments:respond: Accept or decline an offered Assignment.
+            notifications:read: Read notification-attempt operations as authorized support.
+            notifications:retry: Retry eligible notification attempts as authorized support.
+    workloadOAuth:
+      type: oauth2
+      description: Environment-specific workload identity used for least-privilege service-to-service calls.
+      flows:
+        clientCredentials:
+          tokenUrl: https://identity.example.invalid/oauth2/token
+          scopes:
+            orders:read: Read Order data required by an authorized service workflow.
+            payments:read: Read Payment data required by an authorized service workflow.
+            preparations:read: Read preparation data required by an authorized service workflow.
+            deliveries:read: Read Delivery data required by an authorized service workflow.
+            couriers:read: Read Courier candidate data required by Assignment Service.
+            assignments:read: Read Assignment data required by an authorized service workflow.
+            maps:geocode: Request Address geocoding through Map Adapter Service.
+            maps:route: Request advisory route estimates through Map Adapter Service.
+  parameters:
+    RequestId:
+      name: X-Request-ID
+      in: header
+      required: false
+      description: Unique identifier for this inbound REST request; generated when absent and returned in the response.
+      schema: {type: string, format: uuid, description: RFC 4122 request identifier.}
+      example: 8d93eb5d-3a56-40af-8623-8014f33c038c
+    CorrelationId:
+      name: X-Correlation-ID
+      in: header
+      required: false
+      description: Identifier propagated across the distributed business flow; generated when absent and returned in the response.
+      schema: {type: string, format: uuid, description: RFC 4122 correlation identifier.}
+      example: 62db2067-bb2c-4f20-a8e4-cbf30e77939e
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Client-supplied key scoped to authenticated actor, operation, and retention window under BR-009.
+      schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[A-Za-z0-9._:-]+$', description: Stable idempotency key for one command intent.}
+      example: order-create-20260720-000042
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: Strong entity tag representing the aggregate version used to make a race-sensitive decision.
+      schema: {type: string, minLength: 3, maxLength: 64, pattern: '^"[0-9]+"$', description: Quoted aggregate version entity tag.}
+      example: '"3"'
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: Opaque continuation token scoped to the original filter and sort.
+      schema: {type: string, minLength: 1, maxLength: 512, description: Opaque cursor token.}
+    PageSize:
+      name: pageSize
+      in: query
+      required: false
+      description: Requested bounded number of results.
+      schema: {type: integer, format: int32, minimum: 1, maximum: 100, default: 20, description: Page size bounded by server policy.}
+      example: 20
+    Sort:
+      name: sort
+      in: query
+      required: false
+      description: Allow-listed field with optional leading minus for descending order; service adds a unique tie-breaker.
+      schema: {type: string, minLength: 1, maxLength: 64, pattern: '^-?[a-z][A-Za-z0-9]*$', default: createdAt, description: Deterministic allow-listed sort expression.}
+      example: -updatedAt
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      description: Globally unique opaque Order identifier.
+      schema: {$ref: '#/components/schemas/Identifier'}
+    CustomerId:
+      name: customerId
+      in: path
+      required: true
+      description: Globally unique opaque Customer identifier.
+      schema: {$ref: '#/components/schemas/Identifier'}
+    AddressId:
+      name: addressId
+      in: path
+      required: true
+      description: Globally unique opaque Address identifier.
+      schema: {$ref: '#/components/schemas/Identifier'}
+    PaymentId:
+      name: paymentId
+      in: path
+      required: true
+      description: Globally unique opaque Payment identifier.
+      schema: {$ref: '#/components/schemas/Identifier'}
+    PreparationId:
+      name: preparationId
+      in: path
+      required: true
+      description: Globally unique opaque preparation identifier.
+      schema: {$ref: '#/components/schemas/Identifier'}
+    DeliveryId:
+      name: deliveryId
+      in: path
+      required: true
+      description: Globally unique opaque Delivery identifier.
+      schema: {$ref: '#/components/schemas/Identifier'}
+    CourierId:
+      name: courierId
+      in: path
+      required: true
+      description: Globally unique opaque Courier identifier.
+      schema: {$ref: '#/components/schemas/Identifier'}
+    AssignmentId:
+      name: assignmentId
+      in: path
+      required: true
+      description: Globally unique opaque Assignment identifier.
+      schema: {$ref: '#/components/schemas/Identifier'}
+    NotificationAttemptId:
+      name: notificationAttemptId
+      in: path
+      required: true
+      description: Globally unique opaque notification-attempt identifier.
+      schema: {$ref: '#/components/schemas/Identifier'}
+    CustomerIdFilter:
+      name: customerId
+      in: query
+      required: false
+      description: Filters Orders by an authorized Customer identifier.
+      schema: {$ref: '#/components/schemas/Identifier'}
+    OrderIdFilter:
+      name: orderId
+      in: query
+      required: false
+      description: Filters records by an Order identifier.
+      schema: {$ref: '#/components/schemas/Identifier'}
+    DeliveryIdFilter:
+      name: deliveryId
+      in: query
+      required: false
+      description: Filters Assignments by a Delivery identifier.
+      schema: {$ref: '#/components/schemas/Identifier'}
+    CourierIdFilter:
+      name: courierId
+      in: query
+      required: false
+      description: Filters Assignments by a Courier identifier.
+      schema: {$ref: '#/components/schemas/Identifier'}
+    OrderStatusFilter:
+      name: status
+      in: query
+      required: false
+      description: Filters by canonical Order status.
+      schema: {$ref: '#/components/schemas/OrderStatus'}
+    PaymentStatusFilter:
+      name: status
+      in: query
+      required: false
+      description: Filters by canonical Payment status.
+      schema: {$ref: '#/components/schemas/PaymentStatus'}
+    PreparationStatusFilter:
+      name: status
+      in: query
+      required: false
+      description: Filters by canonical warehouse preparation status.
+      schema: {$ref: '#/components/schemas/PreparationStatus'}
+    DeliveryStatusFilter:
+      name: status
+      in: query
+      required: false
+      description: Filters by canonical Delivery status.
+      schema: {$ref: '#/components/schemas/DeliveryStatus'}
+    CourierStatusFilter:
+      name: status
+      in: query
+      required: false
+      description: Filters by canonical Courier status.
+      schema: {$ref: '#/components/schemas/CourierStatus'}
+    AssignmentStatusFilter:
+      name: status
+      in: query
+      required: false
+      description: Filters by canonical Assignment status.
+      schema: {$ref: '#/components/schemas/AssignmentStatus'}
+    NotificationAttemptStatusFilter:
+      name: status
+      in: query
+      required: false
+      description: Filters by adapter operational attempt status, not a business status.
+      schema: {$ref: '#/components/schemas/NotificationAttemptStatus'}
+  headers:
+    RequestId:
+      description: Identifier of the completed REST request.
+      schema: {type: string, format: uuid, description: RFC 4122 request identifier.}
+    CorrelationId:
+      description: Correlation identifier propagated for the business flow.
+      schema: {type: string, format: uuid, description: RFC 4122 correlation identifier.}
+    ETag:
+      description: Strong entity tag containing the current aggregate version.
+      schema: {type: string, pattern: '^"[0-9]+"$', description: Quoted aggregate version.}
+    Location:
+      description: Relative URI of the created resource.
+      schema: {type: string, format: uri-reference, description: Relative resource URI.}
+    RetryAfter:
+      description: Number of seconds before a retry may be attempted.
+      schema: {type: integer, format: int32, minimum: 1, description: Retry delay in seconds.}
+  schemas:
+    Identifier:
+      type: string
+      format: uuid
+      description: Globally unique opaque business identifier.
+    Money:
+      type: object
+      description: Exact immutable fulfillment amount supplied by the upstream commerce channel.
+      additionalProperties: false
+      required: [amount, currency]
+      properties:
+        amount: {type: string, pattern: '^(0|[1-9][0-9]{0,11})\.[0-9]{2}$', description: Exact non-negative decimal amount with two fractional digits.}
+        currency: {type: string, pattern: '^[A-Z]{3}$', description: ISO 4217 currency code.}
+    Coordinates:
+      type: object
+      description: Provider-derived geographic coordinates with bounded WGS 84 values.
+      additionalProperties: false
+      required: [latitude, longitude]
+      properties:
+        latitude: {type: number, format: double, minimum: -90, maximum: 90, description: Latitude in decimal degrees.}
+        longitude: {type: number, format: double, minimum: -180, maximum: 180, description: Longitude in decimal degrees.}
+    ContactChannel:
+      type: object
+      description: Verified purpose-limited Customer or Courier contact channel.
+      additionalProperties: false
+      required: [type, value, verified]
+      properties:
+        type: {type: string, enum: [EMAIL, PHONE], description: Allow-listed contact channel type.}
+        value: {type: string, minLength: 3, maxLength: 254, description: Contact value protected as PII.}
+        verified: {type: boolean, description: Whether identity controls verified this channel.}
+    Customer:
+      type: object
+      description: Authoritative purpose-limited Customer record owned by Order Service.
+      additionalProperties: false
+      required: [customerId, displayName, verifiedContactChannels, version, createdAt, updatedAt]
+      properties:
+        customerId: {$ref: '#/components/schemas/Identifier'}
+        displayName: {type: string, minLength: 1, maxLength: 200, description: Customer display name protected as PII.}
+        verifiedContactChannels: {type: array, minItems: 1, maxItems: 10, items: {$ref: '#/components/schemas/ContactChannel'}, description: Verified purpose-limited Customer contact channels.}
+        consentReference: {type: string, minLength: 1, maxLength: 200, description: Reference to applicable consent or privacy metadata.}
+        version: {type: integer, format: int64, minimum: 1, description: Optimistic concurrency version.}
+        createdAt: {type: string, format: date-time, description: UTC Customer record creation instant.}
+        updatedAt: {type: string, format: date-time, description: UTC latest Customer record update instant.}
+    AddressInput:
+      type: object
+      description: Structured Address supplied for validation and immutable Order snapshot creation.
+      additionalProperties: false
+      required: [countryCode, city, streetLine1, postalCode]
+      properties:
+        countryCode: {type: string, pattern: '^[A-Z]{2}$', description: ISO 3166-1 alpha-2 country code.}
+        region: {type: string, minLength: 1, maxLength: 120, description: Administrative region when applicable.}
+        city: {type: string, minLength: 1, maxLength: 120, description: City or locality.}
+        streetLine1: {type: string, minLength: 1, maxLength: 200, description: Primary street address line protected as PII.}
+        streetLine2: {type: string, minLength: 1, maxLength: 200, description: Optional secondary street address line protected as PII.}
+        postalCode: {type: string, minLength: 1, maxLength: 20, description: Postal code.}
+        deliveryInstructions: {type: string, maxLength: 500, description: Sanitized delivery instructions protected as PII.}
+    AddressSnapshot:
+      type: object
+      description: Immutable structured Address snapshot stored with an Order.
+      additionalProperties: false
+      required: [countryCode, city, streetLine1, postalCode, validationStatus]
+      properties:
+        countryCode: {type: string, pattern: '^[A-Z]{2}$', description: ISO 3166-1 alpha-2 country code.}
+        region: {type: string, minLength: 1, maxLength: 120, description: Administrative region when present.}
+        city: {type: string, minLength: 1, maxLength: 120, description: City or locality.}
+        streetLine1: {type: string, minLength: 1, maxLength: 200, description: Primary street address line protected as PII.}
+        streetLine2: {type: string, minLength: 1, maxLength: 200, description: Secondary street address line protected as PII.}
+        postalCode: {type: string, minLength: 1, maxLength: 20, description: Postal code.}
+        deliveryInstructions: {type: string, maxLength: 500, description: Sanitized delivery instructions protected as PII.}
+        validationStatus: {type: string, enum: [VALIDATED, UNVALIDATED], description: Address validation outcome used at Order creation.}
+        coordinates: {$ref: '#/components/schemas/Coordinates'}
+    Address:
+      type: object
+      description: Reusable Address owned by Order Service and independent from immutable Order snapshots.
+      additionalProperties: false
+      required: [addressId, customerId, countryCode, city, streetLine1, postalCode, validationStatus, version, createdAt, updatedAt]
+      properties:
+        addressId: {$ref: '#/components/schemas/Identifier'}
+        customerId: {$ref: '#/components/schemas/Identifier'}
+        countryCode: {type: string, pattern: '^[A-Z]{2}$', description: ISO 3166-1 alpha-2 country code.}
+        region: {type: string, minLength: 1, maxLength: 120, description: Administrative region when present.}
+        city: {type: string, minLength: 1, maxLength: 120, description: City or locality.}
+        streetLine1: {type: string, minLength: 1, maxLength: 200, description: Primary street address line protected as PII.}
+        streetLine2: {type: string, minLength: 1, maxLength: 200, description: Secondary street address line protected as PII.}
+        postalCode: {type: string, minLength: 1, maxLength: 20, description: Postal code.}
+        deliveryInstructions: {type: string, maxLength: 500, description: Sanitized delivery instructions protected as PII.}
+        validationStatus: {type: string, enum: [VALIDATED, UNVALIDATED], description: Current Address validation outcome.}
+        coordinates: {$ref: '#/components/schemas/Coordinates'}
+        version: {type: integer, format: int64, minimum: 1, description: Optimistic concurrency version.}
+        createdAt: {type: string, format: date-time, description: UTC Address creation instant.}
+        updatedAt: {type: string, format: date-time, description: UTC latest Address update instant.}
+    UpdateAddressRequest:
+      type: object
+      description: Explicit JSON merge-patch fields for a reusable Address; null values are rejected by the declared field types.
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        region: {type: string, minLength: 1, maxLength: 120, description: Replacement administrative region.}
+        city: {type: string, minLength: 1, maxLength: 120, description: Replacement city or locality.}
+        streetLine1: {type: string, minLength: 1, maxLength: 200, description: Replacement primary street line protected as PII.}
+        streetLine2: {type: string, minLength: 1, maxLength: 200, description: Replacement secondary street line protected as PII.}
+        postalCode: {type: string, minLength: 1, maxLength: 20, description: Replacement postal code.}
+        deliveryInstructions: {type: string, minLength: 1, maxLength: 500, description: Replacement sanitized delivery instructions protected as PII.}
+    OrderItemInput:
+      type: object
+      description: Requested immutable OrderItem snapshot values.
+      additionalProperties: false
+      required: [externalProductReference, displayDescription, quantity]
+      properties:
+        externalProductReference: {type: string, minLength: 1, maxLength: 128, description: Product identifier owned outside this domain.}
+        displayDescription: {type: string, minLength: 1, maxLength: 300, description: Human-readable immutable item description.}
+        quantity: {type: integer, format: int32, minimum: 1, maximum: 10000, description: Positive requested item quantity under BR-019.}
+        handlingMetadata: {type: object, maxProperties: 20, additionalProperties: {type: string, maxLength: 200}, description: Bounded non-sensitive preparation handling attributes.}
+    OrderItem:
+      type: object
+      description: Immutable OrderItem owned by Order Service.
+      additionalProperties: false
+      required: [orderItemId, orderId, externalProductReference, displayDescription, quantity]
+      properties:
+        orderItemId: {$ref: '#/components/schemas/Identifier'}
+        orderId: {$ref: '#/components/schemas/Identifier'}
+        externalProductReference: {type: string, minLength: 1, maxLength: 128, description: External product reference.}
+        displayDescription: {type: string, minLength: 1, maxLength: 300, description: Immutable item description.}
+        quantity: {type: integer, format: int32, minimum: 1, maximum: 10000, description: Positive item quantity.}
+        handlingMetadata: {type: object, maxProperties: 20, additionalProperties: {type: string, maxLength: 200}, description: Bounded non-sensitive handling attributes.}
+    CreateOrderRequest:
+      type: object
+      description: Command payload for creating a valid Order under BR-019 and BR-020.
+      additionalProperties: false
+      required: [customerId, address, orderItems, fulfillmentAmount]
+      properties:
+        customerId: {$ref: '#/components/schemas/Identifier'}
+        address: {$ref: '#/components/schemas/AddressInput'}
+        orderItems: {type: array, minItems: 1, maxItems: 1000, uniqueItems: false, items: {$ref: '#/components/schemas/OrderItemInput'}, description: Non-empty immutable OrderItem input collection.}
+        fulfillmentAmount: {$ref: '#/components/schemas/Money'}
+    OrderStatus:
+      type: string
+      description: Canonical Order status from OpenSpec.
+      enum: [CREATED, PAYMENT_PENDING, AUTHORIZED, PREPARING, READY_FOR_DELIVERY, OUT_FOR_DELIVERY, DELIVERED, COMPLETED, PAYMENT_FAILED, PREPARATION_FAILED, DELIVERY_FAILED, CANCELLED]
+    Order:
+      type: object
+      description: Authoritative Order aggregate view owned by Order Service.
+      additionalProperties: false
+      required: [orderId, customerId, address, orderItems, fulfillmentAmount, status, version, createdAt, updatedAt]
+      properties:
+        orderId: {$ref: '#/components/schemas/Identifier'}
+        customerId: {$ref: '#/components/schemas/Identifier'}
+        address: {$ref: '#/components/schemas/AddressSnapshot'}
+        orderItems: {type: array, minItems: 1, maxItems: 1000, items: {$ref: '#/components/schemas/OrderItem'}, description: Immutable OrderItems belonging to this Order.}
+        fulfillmentAmount: {$ref: '#/components/schemas/Money'}
+        status: {$ref: '#/components/schemas/OrderStatus'}
+        version: {type: integer, format: int64, minimum: 1, description: Optimistic concurrency version.}
+        createdAt: {type: string, format: date-time, description: UTC instant when the Order was created.}
+        updatedAt: {type: string, format: date-time, description: UTC instant when the Order was last updated.}
+    CancellationRequest:
+      type: object
+      description: Request for eligible distributed Order cancellation.
+      additionalProperties: false
+      required: [reasonCategory]
+      properties:
+        reasonCategory: {type: string, enum: [CUSTOMER_REQUEST, ADDRESS_ERROR, DUPLICATE_ORDER, SUPPORT_RECOVERY], description: Allow-listed cancellation reason category.}
+        explanation: {type: string, minLength: 1, maxLength: 500, description: Optional sanitized cancellation explanation.}
+    CancellationOperation:
+      type: object
+      description: Durable view of an accepted distributed cancellation request.
+      additionalProperties: false
+      required: [cancellationId, orderId, state, requestedAt]
+      properties:
+        cancellationId: {$ref: '#/components/schemas/Identifier'}
+        orderId: {$ref: '#/components/schemas/Identifier'}
+        state: {type: string, enum: [ACCEPTED, CONVERGING, COMPLETED, REQUIRES_SUPPORT], description: 'Operational cancellation convergence state, not an Order status.'}
+        requestedAt: {type: string, format: date-time, description: UTC instant when cancellation intent was accepted.}
+    PaymentStatus:
+      type: string
+      description: Canonical Payment status from OpenSpec.
+      enum: [PENDING, AUTHORIZED, VOID_PENDING, FAILED, VOIDED, CANCELLED]
+    Payment:
+      type: object
+      description: Authoritative Payment authorization record owned by Payment Service.
+      additionalProperties: false
+      required: [paymentId, orderId, fulfillmentAmount, status, version, updatedAt]
+      properties:
+        paymentId: {$ref: '#/components/schemas/Identifier'}
+        orderId: {$ref: '#/components/schemas/Identifier'}
+        fulfillmentAmount: {$ref: '#/components/schemas/Money'}
+        status: {$ref: '#/components/schemas/PaymentStatus'}
+        providerReference: {type: string, minLength: 1, maxLength: 200, description: Protected Payment Provider reference; not payment instrument data.}
+        failureReasonCategory: {type: string, enum: [DECLINED, PROVIDER_UNAVAILABLE, PROVIDER_MISMATCH, VALIDATION_FAILED], description: Allow-listed Payment failure category when present.}
+        authorizedAt: {type: string, format: date-time, description: UTC authorization instant when status reached AUTHORIZED.}
+        version: {type: integer, format: int64, minimum: 1, description: Optimistic concurrency version.}
+        updatedAt: {type: string, format: date-time, description: UTC instant of the latest Payment update.}
+    ReconciliationRequest:
+      type: object
+      description: Authorized request to reconcile an ambiguous Payment result.
+      additionalProperties: false
+      required: [reasonCategory]
+      properties:
+        reasonCategory: {type: string, enum: [AMBIGUOUS_PROVIDER_RESULT, PROVIDER_MISMATCH, OPERATIONAL_REVIEW], description: Allow-listed reconciliation reason.}
+        explanation: {type: string, minLength: 1, maxLength: 500, description: Sanitized Support explanation.}
+    PreparationStatus:
+      type: string
+      description: Canonical warehouse preparation status from OpenSpec.
+      enum: [NOT_STARTED, PREPARING, READY, FAILED, CANCELLED]
+    Preparation:
+      type: object
+      description: Warehouse preparation operational record owned by Warehouse Service.
+      additionalProperties: false
+      required: [preparationId, orderId, status, version, createdAt, updatedAt]
+      properties:
+        preparationId: {$ref: '#/components/schemas/Identifier'}
+        orderId: {$ref: '#/components/schemas/Identifier'}
+        status: {$ref: '#/components/schemas/PreparationStatus'}
+        assignedWarehouseEmployeeId: {$ref: '#/components/schemas/Identifier'}
+        failureReasonCategory: {type: string, enum: [ITEM_UNAVAILABLE, ITEM_DAMAGED, PACKAGING_FAILED, OPERATIONAL_FAILURE], description: Allow-listed preparation failure category when present.}
+        version: {type: integer, format: int64, minimum: 1, description: Optimistic concurrency version.}
+        createdAt: {type: string, format: date-time, description: UTC preparation-record creation instant.}
+        updatedAt: {type: string, format: date-time, description: UTC latest update instant.}
+    PreparationStartRequest:
+      type: object
+      description: Warehouse Employee request to start an eligible preparation attempt.
+      additionalProperties: false
+      required: [warehouseEmployeeId, attemptReference]
+      properties:
+        warehouseEmployeeId: {$ref: '#/components/schemas/Identifier'}
+        attemptReference: {type: string, minLength: 1, maxLength: 128, description: New preparation attempt identity required by BR-036 for retries.}
+    PreparationCompletionRequest:
+      type: object
+      description: Evidence that all OrderItems and packaging checks completed under BR-014.
+      additionalProperties: false
+      required: [orderItemsChecked, packagingChecked]
+      properties:
+        orderItemsChecked: {type: boolean, const: true, description: Confirms every OrderItem and quantity was checked.}
+        packagingChecked: {type: boolean, const: true, description: Confirms packaging checks completed.}
+        evidenceReference: {type: string, minLength: 1, maxLength: 200, description: Optional sanitized warehouse evidence reference.}
+    FailureRequest:
+      type: object
+      description: Generic allow-listed business failure request used only by an owning service operation.
+      additionalProperties: false
+      required: [reasonCategory]
+      properties:
+        reasonCategory: {type: string, enum: [ITEM_UNAVAILABLE, ITEM_DAMAGED, PACKAGING_FAILED, ACCESS_BLOCKED, RECIPIENT_UNAVAILABLE, COURIER_UNABLE_TO_CONTINUE, OPERATIONAL_FAILURE], description: Allow-listed failure category interpreted within the endpoint context.}
+        explanation: {type: string, minLength: 1, maxLength: 500, description: Optional sanitized failure explanation.}
+    DeliveryStatus:
+      type: string
+      description: Canonical Delivery status from OpenSpec.
+      enum: [CREATED, ASSIGNING, ASSIGNED, ACCEPTED, PICKED_UP, DELIVERED, CONFIRMED, COMPLETED, ASSIGNMENT_FAILED, FAILED, CANCELLED]
+    Delivery:
+      type: object
+      description: Authoritative Delivery record owned by Delivery Service.
+      additionalProperties: false
+      required: [deliveryId, orderId, addressSnapshot, status, version, createdAt, updatedAt]
+      properties:
+        deliveryId: {$ref: '#/components/schemas/Identifier'}
+        orderId: {$ref: '#/components/schemas/Identifier'}
+        addressSnapshot: {$ref: '#/components/schemas/AddressSnapshot'}
+        status: {$ref: '#/components/schemas/DeliveryStatus'}
+        currentAssignmentId: {$ref: '#/components/schemas/Identifier'}
+        pickedUpAt: {type: string, format: date-time, description: UTC pickup instant when custody transferred.}
+        deliveredAt: {type: string, format: date-time, description: UTC handoff instant recorded by the committed Courier.}
+        confirmedAt: {type: string, format: date-time, description: UTC Customer or Support confirmation instant.}
+        failureReasonCategory: {type: string, enum: [ACCESS_BLOCKED, RECIPIENT_UNAVAILABLE, COURIER_UNABLE_TO_CONTINUE, OPERATIONAL_FAILURE], description: Allow-listed Delivery failure category when present.}
+        version: {type: integer, format: int64, minimum: 1, description: Optimistic concurrency version.}
+        createdAt: {type: string, format: date-time, description: UTC Delivery creation instant.}
+        updatedAt: {type: string, format: date-time, description: UTC latest update instant.}
+    PickupRequest:
+      type: object
+      description: Committed Courier request to record custody transfer for a prepared Order.
+      additionalProperties: false
+      required: [assignmentId, evidenceReference]
+      properties:
+        assignmentId: {$ref: '#/components/schemas/Identifier'}
+        evidenceReference: {type: string, minLength: 1, maxLength: 200, description: Sanitized pickup evidence reference.}
+    HandoffRequest:
+      type: object
+      description: Committed Courier request to record handoff without confirming receipt.
+      additionalProperties: false
+      required: [assignmentId, evidenceReference]
+      properties:
+        assignmentId: {$ref: '#/components/schemas/Identifier'}
+        evidenceReference: {type: string, minLength: 1, maxLength: 200, description: Sanitized configured handoff evidence reference.}
+    ConfirmationRequest:
+      type: object
+      description: Customer or authorized Support Operator Delivery confirmation request.
+      additionalProperties: false
+      required: [evidenceReference]
+      properties:
+        evidenceReference: {type: string, minLength: 1, maxLength: 200, description: Sanitized receipt evidence reference.}
+        reasonCategory: {type: string, enum: [CUSTOMER_CONFIRMED, SUPPORT_CONFIRMED_WITH_EVIDENCE], description: Confirmation actor-policy reason category.}
+        explanation: {type: string, minLength: 1, maxLength: 500, description: Sanitized explanation required by policy for Support confirmation.}
+    CourierStatus:
+      type: string
+      description: Canonical Courier status from OpenSpec.
+      enum: [OFFLINE, AVAILABLE, RESERVED, BUSY, SUSPENDED]
+    Courier:
+      type: object
+      description: Authoritative Courier record owned by Courier Service.
+      additionalProperties: false
+      required: [courierId, identityReference, verifiedContact, status, version, createdAt, updatedAt]
+      properties:
+        courierId: {$ref: '#/components/schemas/Identifier'}
+        identityReference: {type: string, minLength: 1, maxLength: 200, description: Identity reference owned by the trusted identity system.}
+        verifiedContact: {$ref: '#/components/schemas/ContactChannel'}
+        capabilityCodes: {type: array, maxItems: 50, uniqueItems: true, items: {type: string, minLength: 1, maxLength: 64}, description: Allow-listed delivery capability codes.}
+        serviceAreaCodes: {type: array, maxItems: 100, uniqueItems: true, items: {type: string, minLength: 1, maxLength: 64}, description: Service-area identifiers used for eligibility.}
+        status: {$ref: '#/components/schemas/CourierStatus'}
+        currentCommitmentReference: {$ref: '#/components/schemas/Identifier'}
+        version: {type: integer, format: int64, minimum: 1, description: Optimistic concurrency version.}
+        createdAt: {type: string, format: date-time, description: UTC Courier enrollment instant.}
+        updatedAt: {type: string, format: date-time, description: UTC latest update instant.}
+    CourierAvailabilityRequest:
+      type: object
+      description: Request for an allowed Courier availability transition.
+      additionalProperties: false
+      required: [targetStatus]
+      properties:
+        targetStatus: {type: string, enum: [AVAILABLE, OFFLINE], description: 'Self-service availability target; reservation, busy, and suspension are owned workflow outcomes.'}
+        reasonCategory: {type: string, enum: [STARTING_AVAILABILITY, ENDING_AVAILABILITY], description: Allow-listed availability-change reason.}
+    AssignmentStatus:
+      type: string
+      description: Canonical Assignment status from OpenSpec.
+      enum: [OFFERED, ACCEPTED, DECLINED, EXPIRED, COMPLETED, FAILED, CANCELLED]
+    Assignment:
+      type: object
+      description: Authoritative time-bounded Assignment owned by Assignment Service.
+      additionalProperties: false
+      required: [assignmentId, deliveryId, courierId, status, attemptNumber, offeredAt, expiresAt, version]
+      properties:
+        assignmentId: {$ref: '#/components/schemas/Identifier'}
+        deliveryId: {$ref: '#/components/schemas/Identifier'}
+        courierId: {$ref: '#/components/schemas/Identifier'}
+        status: {$ref: '#/components/schemas/AssignmentStatus'}
+        attemptNumber: {type: integer, format: int32, minimum: 1, maximum: 1000, description: Sequential assignment attempt number for the Delivery.}
+        offeredAt: {type: string, format: date-time, description: UTC server instant when the offer was created.}
+        expiresAt: {type: string, format: date-time, description: UTC server-determined acceptance deadline.}
+        respondedAt: {type: string, format: date-time, description: UTC acceptance or decline instant when present.}
+        completedAt: {type: string, format: date-time, description: UTC Assignment completion instant when present.}
+        reasonCategory: {type: string, enum: [COURIER_DECLINED, OFFER_EXPIRED, COURIER_INELIGIBLE, DELIVERY_CANCELLED, OPERATIONAL_FAILURE], description: Allow-listed closure reason when present.}
+        version: {type: integer, format: int64, minimum: 1, description: Optimistic concurrency version.}
+    AssignmentAcceptanceRequest:
+      type: object
+      description: Offered Courier acceptance request; server time determines eligibility.
+      additionalProperties: false
+      required: [courierId]
+      properties:
+        courierId: {$ref: '#/components/schemas/Identifier'}
+    AssignmentDeclineRequest:
+      type: object
+      description: Offered Courier decline request with allow-listed reason.
+      additionalProperties: false
+      required: [courierId, reasonCategory]
+      properties:
+        courierId: {$ref: '#/components/schemas/Identifier'}
+        reasonCategory: {type: string, enum: [UNAVAILABLE, OUTSIDE_CAPABILITY, CANNOT_MEET_DELIVERY], description: Allow-listed Courier decline reason.}
+        explanation: {type: string, minLength: 1, maxLength: 500, description: Optional sanitized explanation.}
+    NotificationAttemptStatus:
+      type: string
+      description: Adapter operational notification-attempt state; it is not a canonical business status.
+      enum: [PENDING, ACCEPTED_BY_PROVIDER, DELIVERED_BY_PROVIDER, FAILED_RETRYABLE, FAILED_PERMANENT, DEAD_LETTERED]
+    NotificationAttempt:
+      type: object
+      description: Operational notification delivery attempt owned by Notification Adapter Service.
+      additionalProperties: false
+      required: [notificationAttemptId, correlationId, channel, status, attemptNumber, createdAt, updatedAt]
+      properties:
+        notificationAttemptId: {$ref: '#/components/schemas/Identifier'}
+        correlationId: {type: string, format: uuid, description: Distributed business-flow Correlation ID.}
+        channel: {type: string, enum: [EMAIL, SMS, PUSH], description: Notification channel requested from Notification Service.}
+        status: {$ref: '#/components/schemas/NotificationAttemptStatus'}
+        attemptNumber: {type: integer, format: int32, minimum: 1, maximum: 100, description: Bounded provider delivery attempt number.}
+        failureCode: {type: string, pattern: '^[A-Z][A-Z0-9_]{2,63}$', description: Sanitized provider-independent failure code when present.}
+        createdAt: {type: string, format: date-time, description: UTC attempt creation instant.}
+        updatedAt: {type: string, format: date-time, description: UTC latest attempt update instant.}
+    NotificationRetryRequest:
+      type: object
+      description: Authorized retry request for a retryable notification attempt.
+      additionalProperties: false
+      required: [reasonCategory]
+      properties:
+        reasonCategory: {type: string, enum: [TRANSIENT_PROVIDER_FAILURE, OPERATIONAL_RETRY], description: Allow-listed notification retry reason.}
+        explanation: {type: string, minLength: 1, maxLength: 500, description: Sanitized Support explanation.}
+    GeocodingRequest:
+      type: object
+      description: Request to validate and geocode a structured Address through Map Adapter Service.
+      additionalProperties: false
+      required: [address]
+      properties:
+        address: {$ref: '#/components/schemas/AddressInput'}
+    GeocodingResult:
+      type: object
+      description: Provider-derived Address geocoding result with source and freshness metadata.
+      additionalProperties: false
+      required: [outcome, source, observedAt]
+      properties:
+        outcome: {type: string, enum: [VALIDATED, AMBIGUOUS, INVALID], description: Geocoding and validation outcome.}
+        coordinates: {$ref: '#/components/schemas/Coordinates'}
+        source: {type: string, minLength: 1, maxLength: 100, description: Map Provider source identifier.}
+        observedAt: {type: string, format: date-time, description: UTC instant when provider data was observed.}
+        candidateCount: {type: integer, format: int32, minimum: 0, maximum: 100, description: Number of provider candidates when known.}
+    RouteEstimateRequest:
+      type: object
+      description: Request for an advisory route estimate between structured points.
+      additionalProperties: false
+      required: [origin, destination]
+      properties:
+        origin: {$ref: '#/components/schemas/Coordinates'}
+        destination: {$ref: '#/components/schemas/Coordinates'}
+    RouteEstimate:
+      type: object
+      description: Advisory provider-derived route estimate; it is not proof of serviceability.
+      additionalProperties: false
+      required: [distanceMeters, durationSeconds, source, observedAt]
+      properties:
+        distanceMeters: {type: integer, format: int64, minimum: 0, maximum: 100000000, description: Estimated route distance in meters.}
+        durationSeconds: {type: integer, format: int64, minimum: 0, maximum: 31536000, description: Estimated route duration in seconds.}
+        source: {type: string, minLength: 1, maxLength: 100, description: Map Provider source identifier.}
+        observedAt: {type: string, format: date-time, description: UTC instant when provider data was observed.}
+    PageMetadata:
+      type: object
+      description: Cursor-pagination metadata returned with a collection.
+      additionalProperties: false
+      required: [pageSize]
+      properties:
+        pageSize: {type: integer, format: int32, minimum: 0, maximum: 100, description: Number of records returned in this page.}
+        nextCursor: {type: string, minLength: 1, maxLength: 512, description: Opaque continuation cursor when another page exists.}
+    OrderList:
+      type: object
+      description: Cursor-paginated Order collection.
+      additionalProperties: false
+      required: [items, page]
+      properties:
+        items: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/Order'}, description: Authorized Orders in deterministic order.}
+        page: {$ref: '#/components/schemas/PageMetadata'}
+    AddressList:
+      type: object
+      description: Cursor-paginated reusable Address collection.
+      additionalProperties: false
+      required: [items, page]
+      properties:
+        items: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/Address'}, description: Authorized Addresses in deterministic order.}
+        page: {$ref: '#/components/schemas/PageMetadata'}
+    PaymentList:
+      type: object
+      description: Cursor-paginated Payment collection.
+      additionalProperties: false
+      required: [items, page]
+      properties:
+        items: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/Payment'}, description: Authorized Payments in deterministic order.}
+        page: {$ref: '#/components/schemas/PageMetadata'}
+    PreparationList:
+      type: object
+      description: Cursor-paginated warehouse preparation collection.
+      additionalProperties: false
+      required: [items, page]
+      properties:
+        items: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/Preparation'}, description: Authorized preparations in deterministic order.}
+        page: {$ref: '#/components/schemas/PageMetadata'}
+    DeliveryList:
+      type: object
+      description: Cursor-paginated Delivery collection.
+      additionalProperties: false
+      required: [items, page]
+      properties:
+        items: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/Delivery'}, description: Authorized Deliveries in deterministic order.}
+        page: {$ref: '#/components/schemas/PageMetadata'}
+    CourierList:
+      type: object
+      description: Cursor-paginated Courier collection.
+      additionalProperties: false
+      required: [items, page]
+      properties:
+        items: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/Courier'}, description: Authorized Couriers in deterministic order.}
+        page: {$ref: '#/components/schemas/PageMetadata'}
+    AssignmentList:
+      type: object
+      description: Cursor-paginated Assignment collection.
+      additionalProperties: false
+      required: [items, page]
+      properties:
+        items: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/Assignment'}, description: Authorized Assignments in deterministic order.}
+        page: {$ref: '#/components/schemas/PageMetadata'}
+    NotificationAttemptList:
+      type: object
+      description: Cursor-paginated notification-attempt collection.
+      additionalProperties: false
+      required: [items, page]
+      properties:
+        items: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/NotificationAttempt'}, description: Authorized operational attempts in deterministic order.}
+        page: {$ref: '#/components/schemas/PageMetadata'}
+    FieldViolation:
+      type: object
+      description: Safe field-level input violation.
+      additionalProperties: false
+      required: [field, reason]
+      properties:
+        field: {type: string, minLength: 1, maxLength: 200, description: Safe JSON field path.}
+        reason: {type: string, pattern: '^[A-Z][A-Z0-9_]{2,63}$', description: Stable allow-listed validation reason.}
+    Error:
+      type: object
+      description: Unified safe REST error model governed by OpenSpec.
+      additionalProperties: false
+      required: [code, message, requestId, correlationId, occurredAt, retryable]
+      properties:
+        code: {type: string, pattern: '^[A-Z][A-Z0-9_]{2,63}$', description: Stable machine-readable error code.}
+        message: {type: string, minLength: 1, maxLength: 500, description: Safe human-readable error message.}
+        requestId: {type: string, format: uuid, description: Identifier of the failed REST request.}
+        correlationId: {type: string, format: uuid, description: Identifier of the distributed business flow.}
+        occurredAt: {type: string, format: date-time, description: UTC instant when the error occurred.}
+        retryable: {type: boolean, description: Whether a semantically safe retry may be attempted.}
+        retryAfterSeconds: {type: integer, format: int32, minimum: 1, description: Retry delay when a safe retry time is known.}
+        violations: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/FieldViolation'}, description: Independent field violations when applicable.}
+  examples:
+    AddressInputExample:
+      summary: Reusable Customer Address
+      value: {countryCode: RU, region: Moscow, city: Moscow, streetLine1: 'Tverskaya Street 12', postalCode: '125009', deliveryInstructions: 'Call on arrival'}
+    UpdateAddressRequestExample:
+      summary: Update delivery instructions
+      value: {deliveryInstructions: 'Use the courtyard entrance and call on arrival'}
+    CreateOrderRequestExample:
+      summary: Valid Customer Order request
+      value:
+        customerId: 16ec3fd8-f70e-4592-a9ef-22106e5c4f4a
+        address: {countryCode: RU, region: Moscow, city: Moscow, streetLine1: 'Tverskaya Street 12', postalCode: '125009', deliveryInstructions: 'Call on arrival'}
+        orderItems:
+          - {externalProductReference: SKU-74291, displayDescription: Wireless keyboard, quantity: 1, handlingMetadata: {fragile: 'false'}}
+        fulfillmentAmount: {amount: '6490.00', currency: RUB}
+    CancellationRequestExample:
+      summary: Customer cancellation
+      value: {reasonCategory: CUSTOMER_REQUEST, explanation: 'Delivery is no longer required'}
+    ReconciliationRequestExample:
+      summary: Ambiguous provider result review
+      value: {reasonCategory: AMBIGUOUS_PROVIDER_RESULT, explanation: 'Authorization call timed out after provider receipt'}
+    PreparationStartRequestExample:
+      summary: Warehouse Employee starts preparation
+      value: {warehouseEmployeeId: 1c94d5e5-9bd2-4cb4-85d3-660b24a92f79, attemptReference: prep-attempt-0002}
+    PreparationCompletionRequestExample:
+      summary: Preparation checks completed
+      value: {orderItemsChecked: true, packagingChecked: true, evidenceReference: warehouse-check-82741}
+    FailureRequestExample:
+      summary: Preparation failure
+      value: {reasonCategory: ITEM_DAMAGED, explanation: 'Item failed the final packaging inspection'}
+    DeliveryFailureRequestExample:
+      summary: Delivery failure
+      value: {reasonCategory: ACCESS_BLOCKED, explanation: 'Building access unavailable after Customer contact attempt'}
+    PickupRequestExample:
+      summary: Courier pickup
+      value: {assignmentId: 59f6871f-b22f-4c6e-8311-cf3a7812fca9, evidenceReference: pickup-scan-20260720-1552}
+    HandoffRequestExample:
+      summary: Courier handoff
+      value: {assignmentId: 59f6871f-b22f-4c6e-8311-cf3a7812fca9, evidenceReference: handoff-proof-20260720-1728}
+    ConfirmationRequestExample:
+      summary: Customer confirms receipt
+      value: {evidenceReference: customer-confirmation-654821, reasonCategory: CUSTOMER_CONFIRMED}
+    CourierAvailabilityRequestExample:
+      summary: Courier becomes available
+      value: {targetStatus: AVAILABLE, reasonCategory: STARTING_AVAILABILITY}
+    AssignmentAcceptanceRequestExample:
+      summary: Offered Courier accepts
+      value: {courierId: 8826ea1b-47b3-4dc4-905c-9b27a47a0434}
+    AssignmentDeclineRequestExample:
+      summary: Offered Courier declines
+      value: {courierId: 8826ea1b-47b3-4dc4-905c-9b27a47a0434, reasonCategory: CANNOT_MEET_DELIVERY}
+    NotificationRetryRequestExample:
+      summary: Support retries a transient notification failure
+      value: {reasonCategory: TRANSIENT_PROVIDER_FAILURE, explanation: 'Provider availability has recovered'}
+    GeocodingRequestExample:
+      summary: Geocode a structured Address
+      value:
+        address: {countryCode: RU, region: Moscow, city: Moscow, streetLine1: 'Tverskaya Street 12', postalCode: '125009'}
+    RouteEstimateRequestExample:
+      summary: Estimate warehouse-to-Customer route
+      value:
+        origin: {latitude: 55.751244, longitude: 37.618423}
+        destination: {latitude: 55.764312, longitude: 37.605821}
+    ErrorExample:
+      summary: Forbidden status transition
+      value: {code: STATUS_TRANSITION_FORBIDDEN, message: 'The requested transition is not allowed from the current status.', requestId: 8d93eb5d-3a56-40af-8623-8014f33c038c, correlationId: 62db2067-bb2c-4f20-a8e4-cbf30e77939e, occurredAt: '2026-07-20T14:42:10Z', retryable: false}
+  responses:
+    CustomerResponse:
+      description: Customer returned successfully.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}, ETag: {$ref: '#/components/headers/ETag'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/Customer'}, example: {customerId: 16ec3fd8-f70e-4592-a9ef-22106e5c4f4a, displayName: Synthetic Customer, verifiedContactChannels: [{type: EMAIL, value: customer@example.test, verified: true}], consentReference: privacy-consent-2026-0042, version: 3, createdAt: '2026-06-15T10:00:00Z', updatedAt: '2026-07-20T12:00:00Z'}}}
+    AddressResponse:
+      description: Reusable Address returned successfully.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}, ETag: {$ref: '#/components/headers/ETag'}, Location: {$ref: '#/components/headers/Location'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/Address'}, example: {addressId: 9b29e6da-e2b7-4b51-b753-4ea16fe7226d, customerId: 16ec3fd8-f70e-4592-a9ef-22106e5c4f4a, countryCode: RU, region: Moscow, city: Moscow, streetLine1: 'Tverskaya Street 12', postalCode: '125009', deliveryInstructions: 'Call on arrival', validationStatus: VALIDATED, version: 2, createdAt: '2026-07-01T09:00:00Z', updatedAt: '2026-07-20T12:10:00Z'}}}
+    AddressListResponse:
+      description: Paginated reusable Addresses returned successfully.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/AddressList'}, example: {items: [], page: {pageSize: 0}}}}
+    OrderResponse:
+      description: Order returned successfully.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}, ETag: {$ref: '#/components/headers/ETag'}, Location: {$ref: '#/components/headers/Location'}}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Order'}
+          example: {orderId: d18e613e-ce54-4f00-bca8-aa975e9ea90c, customerId: 16ec3fd8-f70e-4592-a9ef-22106e5c4f4a, address: {countryCode: RU, region: Moscow, city: Moscow, streetLine1: 'Tverskaya Street 12', postalCode: '125009', validationStatus: VALIDATED}, orderItems: [{orderItemId: adff78e1-d63f-42fa-9516-9b50668b6269, orderId: d18e613e-ce54-4f00-bca8-aa975e9ea90c, externalProductReference: SKU-74291, displayDescription: Wireless keyboard, quantity: 1}], fulfillmentAmount: {amount: '6490.00', currency: RUB}, status: PAYMENT_PENDING, version: 2, createdAt: '2026-07-20T14:30:00Z', updatedAt: '2026-07-20T14:30:01Z'}
+    OrderListResponse:
+      description: Paginated Orders returned successfully.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/OrderList'}, example: {items: [], page: {pageSize: 0}}}}
+    CancellationResponse:
+      description: Distributed cancellation request accepted.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}, Location: {$ref: '#/components/headers/Location'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/CancellationOperation'}, example: {cancellationId: c9c9689a-c580-4a65-b4cb-28e473742e46, orderId: d18e613e-ce54-4f00-bca8-aa975e9ea90c, state: CONVERGING, requestedAt: '2026-07-20T14:40:00Z'}}}
+    PaymentResponse:
+      description: Payment returned or reconciliation accepted successfully.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}, ETag: {$ref: '#/components/headers/ETag'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/Payment'}, example: {paymentId: 7773dfcb-14bd-493a-a47b-021c4a8f76fe, orderId: d18e613e-ce54-4f00-bca8-aa975e9ea90c, fulfillmentAmount: {amount: '6490.00', currency: RUB}, status: PENDING, providerReference: provider-auth-982741, version: 2, updatedAt: '2026-07-20T14:31:05Z'}}}
+    PaymentListResponse:
+      description: Paginated Payments returned successfully.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/PaymentList'}, example: {items: [], page: {pageSize: 0}}}}
+    PreparationResponse:
+      description: Warehouse preparation returned successfully.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}, ETag: {$ref: '#/components/headers/ETag'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/Preparation'}, example: {preparationId: 4f0587d9-ebfd-4514-9dd0-7bb298aaab11, orderId: d18e613e-ce54-4f00-bca8-aa975e9ea90c, status: PREPARING, assignedWarehouseEmployeeId: 1c94d5e5-9bd2-4cb4-85d3-660b24a92f79, version: 2, createdAt: '2026-07-20T14:33:00Z', updatedAt: '2026-07-20T14:35:00Z'}}}
+    PreparationListResponse:
+      description: Paginated preparations returned successfully.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/PreparationList'}, example: {items: [], page: {pageSize: 0}}}}
+    DeliveryResponse:
+      description: Delivery returned successfully.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}, ETag: {$ref: '#/components/headers/ETag'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/Delivery'}, example: {deliveryId: fb553f64-0bd1-4fca-9482-9f168dd3ada0, orderId: d18e613e-ce54-4f00-bca8-aa975e9ea90c, addressSnapshot: {countryCode: RU, region: Moscow, city: Moscow, streetLine1: 'Tverskaya Street 12', postalCode: '125009', validationStatus: VALIDATED}, status: ACCEPTED, currentAssignmentId: 59f6871f-b22f-4c6e-8311-cf3a7812fca9, version: 4, createdAt: '2026-07-20T15:00:00Z', updatedAt: '2026-07-20T15:18:00Z'}}}
+    DeliveryListResponse:
+      description: Paginated Deliveries returned successfully.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/DeliveryList'}, example: {items: [], page: {pageSize: 0}}}}
+    CourierResponse:
+      description: Courier returned successfully.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}, ETag: {$ref: '#/components/headers/ETag'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/Courier'}, example: {courierId: 8826ea1b-47b3-4dc4-905c-9b27a47a0434, identityReference: identity-courier-842, verifiedContact: {type: PHONE, value: '+7-900-000-0000', verified: true}, capabilityCodes: [STANDARD], serviceAreaCodes: [MOSCOW-CENTRAL], status: AVAILABLE, version: 8, createdAt: '2026-06-01T09:00:00Z', updatedAt: '2026-07-20T14:55:00Z'}}}
+    CourierListResponse:
+      description: Paginated Couriers returned successfully.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/CourierList'}, example: {items: [], page: {pageSize: 0}}}}
+    AssignmentResponse:
+      description: Assignment returned successfully.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}, ETag: {$ref: '#/components/headers/ETag'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/Assignment'}, example: {assignmentId: 59f6871f-b22f-4c6e-8311-cf3a7812fca9, deliveryId: fb553f64-0bd1-4fca-9482-9f168dd3ada0, courierId: 8826ea1b-47b3-4dc4-905c-9b27a47a0434, status: OFFERED, attemptNumber: 1, offeredAt: '2026-07-20T15:10:00Z', expiresAt: '2026-07-20T15:20:00Z', version: 1}}}
+    AssignmentListResponse:
+      description: Paginated Assignments returned successfully.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/AssignmentList'}, example: {items: [], page: {pageSize: 0}}}}
+    NotificationAttemptResponse:
+      description: Notification retry accepted and attempt returned.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}, Location: {$ref: '#/components/headers/Location'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/NotificationAttempt'}, example: {notificationAttemptId: 7921910e-a953-401e-abf2-5d3cc092233a, correlationId: 62db2067-bb2c-4f20-a8e4-cbf30e77939e, channel: SMS, status: PENDING, attemptNumber: 2, createdAt: '2026-07-20T15:25:00Z', updatedAt: '2026-07-20T15:30:00Z'}}}
+    NotificationAttemptListResponse:
+      description: Paginated notification attempts returned successfully.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/NotificationAttemptList'}, example: {items: [], page: {pageSize: 0}}}}
+    GeocodingResponse:
+      description: Geocoding result returned successfully.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/GeocodingResult'}, example: {outcome: VALIDATED, coordinates: {latitude: 55.7578, longitude: 37.6131}, source: map-provider, observedAt: '2026-07-20T14:29:50Z', candidateCount: 1}}}
+    RouteEstimateResponse:
+      description: Advisory route estimate returned successfully.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/RouteEstimate'}, example: {distanceMeters: 3400, durationSeconds: 780, source: map-provider, observedAt: '2026-07-20T15:05:00Z'}}}
+    BadRequest: {$ref: '#/components/responses/Error400'}
+    Unauthenticated: {$ref: '#/components/responses/Error401'}
+    Forbidden: {$ref: '#/components/responses/Error403'}
+    NotFound: {$ref: '#/components/responses/Error404'}
+    Conflict: {$ref: '#/components/responses/Error409'}
+    PreconditionFailed: {$ref: '#/components/responses/Error412'}
+    BusinessValidation: {$ref: '#/components/responses/Error422'}
+    UnsupportedMediaType: {$ref: '#/components/responses/Error415'}
+    PreconditionRequired: {$ref: '#/components/responses/Error428'}
+    RateLimited: {$ref: '#/components/responses/Error429'}
+    InternalError: {$ref: '#/components/responses/Error500'}
+    DependencyFailure: {$ref: '#/components/responses/Error502'}
+    DependencyTimeout: {$ref: '#/components/responses/Error504'}
+    Error400:
+      description: Malformed request or protocol validation failure.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}, examples: {error: {$ref: '#/components/examples/ErrorExample'}}}}
+    Error401:
+      description: Authentication is missing or invalid.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}, examples: {error: {$ref: '#/components/examples/ErrorExample'}}}}
+    Error403:
+      description: Authenticated identity is not authorized for the operation or resource.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}, examples: {error: {$ref: '#/components/examples/ErrorExample'}}}}
+    Error404:
+      description: Resource is absent or must not be disclosed.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}, examples: {error: {$ref: '#/components/examples/ErrorExample'}}}}
+    Error409:
+      description: Aggregate state, concurrency, or idempotency conflict.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}, examples: {error: {$ref: '#/components/examples/ErrorExample'}}}}
+    Error412:
+      description: Supplied optimistic concurrency precondition does not match current state.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}, examples: {error: {$ref: '#/components/examples/ErrorExample'}}}}
+    Error422:
+      description: Syntactically valid request violates a Business Rule or domain validation.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}, examples: {error: {$ref: '#/components/examples/ErrorExample'}}}}
+    Error415:
+      description: Request representation uses an unsupported media type.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}, examples: {error: {$ref: '#/components/examples/ErrorExample'}}}}
+    Error428:
+      description: Required optimistic concurrency precondition is missing.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}, examples: {error: {$ref: '#/components/examples/ErrorExample'}}}}
+    Error429:
+      description: Rate limit or capacity protection rejected the request temporarily.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}, Retry-After: {$ref: '#/components/headers/RetryAfter'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}, examples: {error: {$ref: '#/components/examples/ErrorExample'}}}}
+    Error500:
+      description: Unexpected internal failure without exposed implementation details.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}, examples: {error: {$ref: '#/components/examples/ErrorExample'}}}}
+    Error502:
+      description: External dependency returned an unusable or failed response.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}, examples: {error: {$ref: '#/components/examples/ErrorExample'}}}}
+    Error504:
+      description: External dependency did not produce a definitive result within the deadline.
+      headers: {X-Request-ID: {$ref: '#/components/headers/RequestId'}, X-Correlation-ID: {$ref: '#/components/headers/CorrelationId'}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}, examples: {error: {$ref: '#/components/examples/ErrorExample'}}}}

@@ -1,0 +1,50 @@
+@baseUrl = http://localhost:8080
+@accessToken = synthetic-access-token
+@customerId = 16ec3fd8-f70e-4592-a9ef-22106e5c4f4a
+@orderId = 7643317e-0d58-4a4f-8b2e-77dce68c1031
+@correlationId = 62db2067-bb2c-4f20-a8e4-cbf30e77939e
+@requestId = 8d93eb5d-3a56-40af-8623-8014f33c038c
+@idempotencyKey = order-create-demo-20260808-01
+
+### Create Order — expect 201 Created, Location, ETag, and correlation headers (createOrder)
+POST {{baseUrl}}/v1/orders
+Authorization: Bearer {{accessToken}}
+X-Request-ID: {{requestId}}
+X-Correlation-ID: {{correlationId}}
+Idempotency-Key: {{idempotencyKey}}
+Content-Type: application/json
+
+{
+  "customerId": "{{customerId}}",
+  "address": {"countryCode":"RU","region":"Moscow","city":"Moscow","streetLine1":"Tverskaya Street 12","postalCode":"125009","deliveryInstructions":"Call on arrival"},
+  "orderItems": [{"externalProductReference":"SKU-74291","displayDescription":"Wireless keyboard","quantity":1,"handlingMetadata":{"fragile":"false"}}],
+  "fulfillmentAmount": {"amount":"6490.00","currency":"RUB"}
+}
+
+### Retrieve Order — expect 200 OK and ETag (getOrder)
+GET {{baseUrl}}/v1/orders/{{orderId}}
+Authorization: Bearer {{accessToken}}
+X-Request-ID: 93659dd8-294f-4e04-8eed-f926c0c7fcc2
+X-Correlation-ID: {{correlationId}}
+
+### List Orders with pagination, filtering, and sorting — expect 200 (listOrders)
+GET {{baseUrl}}/v1/orders?pageSize=20&status=CREATED&customerId={{customerId}}&sort=-createdAt
+Authorization: Bearer {{accessToken}}
+X-Request-ID: 21073d49-9e39-4566-bc98-f829825cb70e
+X-Correlation-ID: {{correlationId}}
+
+### Request cancellation — expect 202 Accepted; distributed convergence is asynchronous (requestOrderCancellation)
+POST {{baseUrl}}/v1/orders/{{orderId}}/cancellations
+Authorization: Bearer {{accessToken}}
+X-Request-ID: b0303c04-eada-43ab-8f87-aedbdd83f19e
+X-Correlation-ID: {{correlationId}}
+Idempotency-Key: order-cancel-demo-20260808-01
+If-Match: "3"
+Content-Type: application/json
+
+{"reasonCategory":"CUSTOMER_REQUEST","explanation":"Delivery is no longer required"}
+
+### Tracking-history limitation
+# No tracking-history REST operation exists in OpenAPI. Use getDelivery for current state;
+# History remains service-local persistence and must not be queried through an invented endpoint.
+

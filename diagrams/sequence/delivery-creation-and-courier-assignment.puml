@@ -1,0 +1,111 @@
+@startuml
+title Delivery creation and Courier assignment
+autonumber
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+participant "Warehouse Service" as warehouse
+queue "Kafka" as kafka
+database "delivery_service\ninbox_events" as deliveryin
+participant "Delivery Service" as delivery
+database "delivery_service\ndeliveries, delivery_history" as deliverydb
+database "delivery_service\noutbox_events" as deliveryout
+database "assignment_service\ninbox_events" as assignmentin
+participant "Assignment Service" as assignment
+database "assignment_service\nassignments, assignment_history" as assignmentdb
+database "assignment_service\noutbox_events" as assignmentout
+participant "Courier Service" as courier
+database "courier_service\ninbox_events" as courierin
+database "courier_service\ncouriers, courier_reservations" as courierdb
+database "courier_service\noutbox_events" as courierout
+actor "Courier" as courieractor
+
+note over warehouse,courieractor
+Purpose: create exactly one Delivery after preparation is READY, reserve one
+eligible Courier, create one active Assignment, and converge acceptance or recovery.
+Each service commits only its own database.
+end note
+
+' OpenAPI: listCouriers, acceptAssignment
+' Business Rule: BR-010, BR-011, BR-012, BR-013, BR-016, BR-024, BR-025, BR-029, BR-030, BR-031, BR-035
+' Table: delivery_service.deliveries, assignment_service.assignments, courier_service.couriers, courier_service.courier_reservations
+' Event: OrderPrepared v1.0, DeliveryCreated v1.0, CourierReservationRequested v1.0, CourierReserved v1.0, CourierReservationRejected v1.0, CourierAssigned v1.0, AssignmentAccepted v1.0, AssignmentExpired v1.0, AssignmentFailed v1.0
+
+warehouse ->> kafka : OrderPrepared v1.0
+kafka ->> deliveryin : OrderPrepared v1.0
+delivery -> deliveryin : deduplicate + validate trusted Order reference
+delivery -> deliverydb : begin local transaction
+delivery -> deliverydb : insert Delivery CREATED, version=1
+delivery -> deliveryout : append DeliveryCreated v1.0
+delivery -> deliveryin : mark processed; commit
+deliveryout ->> kafka : DeliveryCreated v1.0
+
+kafka ->> assignmentin : DeliveryCreated v1.0
+assignment -> assignmentin : deduplicate + validate version
+assignment -> courier : listCouriers\nRequest/Correlation IDs, workload token
+courier --> assignment : 200 OK\neligible candidates
+note over assignment,courier
+OpenAPI operationId: listCouriers.
+Synchronous query has a deadline and no database access.
+end note
+
+assignment -> assignmentout : local transaction: append\nCourierReservationRequested v1.0
+assignment -> assignmentin : mark DeliveryCreated processed; commit
+assignmentout ->> kafka : CourierReservationRequested v1.0
+kafka ->> courierin : CourierReservationRequested v1.0
+courier -> courierin : deduplicate + validate candidate
+courier -> courierdb : begin local transaction
+alt Courier AVAILABLE and no active reservation/commitment
+  courier -> courierdb : enforce unique active reservation\nAVAILABLE -> RESERVED; version +1
+  courier -> courierout : append CourierReserved v1.0
+  courier -> courierin : mark processed; commit
+  courierout ->> kafka : CourierReserved v1.0
+else reservation conflict or ineligible Courier
+  courier -> courierout : append CourierReservationRejected v1.0\nwith reason
+  courier -> courierin : mark processed; commit
+  courierout ->> kafka : CourierReservationRejected v1.0
+end
+
+kafka ->> assignmentin : reservation outcome v1.0
+assignment -> assignmentin : deduplicate
+alt CourierReserved
+  assignment -> assignmentdb : begin local transaction
+  assignment -> assignmentdb : version check; enforce one active Assignment\ninsert OFFERED with expiry, version=1
+  assignment -> assignmentout : append CourierAssigned v1.0
+  assignment -> assignmentin : mark processed; commit
+  assignmentout ->> kafka : CourierAssigned v1.0
+  kafka ->> deliveryin : CourierAssigned v1.0
+  delivery -> deliverydb : local transaction\nCREATED -> ASSIGNING -> ASSIGNED\ncurrent_assignment_id; History; version increments
+  delivery -> deliveryin : mark processed; commit
+
+  alt offered Courier accepts before expiry
+    courieractor -> assignment : acceptAssignment\nBearer token, Request/Correlation IDs,\nIdempotency-Key, If-Match
+    assignment -> assignmentdb : local transaction\nversion check; OFFERED -> ACCEPTED\nHistory; version +1
+    assignment -> assignmentout : append AssignmentAccepted v1.0
+    assignment -> assignmentdb : commit
+    assignment --> courieractor : 200 OK\nstatus ACCEPTED + ETag
+    assignmentout ->> kafka : AssignmentAccepted v1.0
+  else server-time expiry wins optimistic race
+    assignment -> assignmentdb : local transaction\nOFFERED -> EXPIRED; History; version +1
+    assignment -> assignmentout : append AssignmentExpired v1.0
+    assignment -> assignmentdb : commit
+    assignmentout ->> kafka : AssignmentExpired v1.0
+    note over assignment,courieractor
+    A late acceptAssignment is rejected with 412/422 and no side effect.
+    Reassignment starts only after the prior Assignment is terminal.
+    end note
+  else assignment cannot continue
+    assignment -> assignmentdb : local transaction\nACCEPTED -> FAILED; reason + History
+    assignment -> assignmentout : append AssignmentFailed v1.0
+    assignment -> assignmentdb : commit
+    assignmentout ->> kafka : AssignmentFailed v1.0
+  end
+else CourierReservationRejected or candidates exhausted
+  assignment -> assignmentdb : record attempt outcome; no active Assignment
+  opt configured attempts exhausted
+    assignment -> assignmentout : append AssignmentFailed v1.0
+    assignmentout ->> kafka : AssignmentFailed v1.0
+  end
+end
+@enduml

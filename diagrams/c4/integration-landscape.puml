@@ -1,0 +1,83 @@
+@startuml
+title Delivery Management System - Integration Landscape
+left to right direction
+skinparam shadowing false
+skinparam linetype ortho
+skinparam packageStyle rectangle
+skinparam rectangle {
+  BackgroundColor #E0F2FE
+  BorderColor #0369A1
+  FontColor #0F172A
+}
+skinparam queue {
+  BackgroundColor #F3E8FF
+  BorderColor #7E22CE
+  FontColor #0F172A
+}
+
+' OpenSpec: architecture, microservices, integrations, security
+' OpenAPI: createOrder, reconcilePayment, startPreparation, completePreparation, recordDeliveryPickup, recordDeliveryHandoff, confirmDelivery, changeCourierAvailability, acceptAssignment, declineAssignment, geocodeAddress, estimateRoute
+' AsyncAPI: Order, Payment, warehouse, Delivery, Courier, Assignment, notification, and map event families
+' ADR: ADR-002, ADR-003, ADR-010, ADR-013, ADR-015
+
+actor Customer as customer
+actor Courier as courier_actor
+actor "Warehouse Employee" as employee
+actor "Support Operator" as support
+rectangle "Upstream commerce channel" as commerce #F1F5F9
+rectangle "Trusted Identity Provider\nApproach not specified" as identity #F1F5F9
+rectangle "Payment Provider" as pay_provider #F1F5F9
+rectangle "Notification Service" as notify_provider #F1F5F9
+rectangle "Map Provider" as map_provider #F1F5F9
+
+package "Delivery Management System services" {
+  rectangle "Order Service" as order
+  rectangle "Payment Service" as payment
+  rectangle "Warehouse Service" as warehouse
+  rectangle "Delivery Service" as delivery
+  rectangle "Courier Service" as courier
+  rectangle "Assignment Service" as assignment
+  rectangle "Notification Adapter Service" as notification
+  rectangle "Map Adapter Service" as map
+  queue "Kafka\nDomain-event families" as kafka
+}
+
+commerce --> order : REST - Order intent
+customer --> order : REST - Order query/cancellation
+customer --> delivery : REST - Delivery confirmation
+courier_actor --> courier : REST - availability
+courier_actor --> assignment : REST - accept/decline Assignment
+courier_actor --> delivery : REST - pickup/handoff/failure
+employee --> warehouse : REST - preparation actions
+support --> order : REST - authorized recovery/query
+support --> payment : REST - reconciliation
+support --> delivery : REST - authorized confirmation/recovery
+identity --> order : Trusted authentication context
+
+assignment --> courier : REST - Courier candidate query
+assignment --> map : REST - route estimate
+delivery --> map : REST - geocode/route result
+payment --> pay_provider : Authorization, reconciliation, void
+notification --> notify_provider : Notification request
+map --> map_provider : Geocode and route request
+
+order ..> kafka : Order lifecycle events
+payment ..> kafka : Payment lifecycle events
+warehouse ..> kafka : Preparation lifecycle events
+delivery ..> kafka : Delivery lifecycle events
+courier ..> kafka : Courier availability/reservation events
+assignment ..> kafka : Assignment lifecycle events
+notification ..> kafka : Business facts / notification failure
+map ..> kafka : Map lookup failure
+
+note bottom of kafka
+Kafka arrows summarize governed event families, not individual events.
+Choreography is eventually consistent; Order Service observes fulfillment milestones.
+end note
+
+legend bottom
+  Solid arrow = synchronous OpenAPI interaction or documented provider integration.
+  Dashed arrow = AsyncAPI/event-catalog family communication through Kafka.
+  No API Gateway, callback API, or synchronous fulfillment chain is implied.
+endlegend
+@enduml

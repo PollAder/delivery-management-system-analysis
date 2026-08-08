@@ -1,0 +1,247 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_OrderFulfillment" targetNamespace="https://example.invalid/dms/bpmn/OrderFulfillment" exporter="Codex" exporterVersion="1.0">
+  <bpmn:collaboration id="Collaboration_OrderFulfillment">
+    <bpmn:participant id="Participant_OrderFulfillment" name="Delivery Management System" processRef="Process_OrderFulfillment"/>
+    <bpmn:participant id="Participant_Customer" name="Customer"/>
+    <bpmn:participant id="Participant_PaymentProvider" name="External Payment Provider"/>
+    <bpmn:participant id="Participant_Notification" name="Notification Management"/>
+    <bpmn:messageFlow id="Message_OF_Submit" name="Submit order; OpenAPI createOrder" sourceRef="Participant_Customer" targetRef="Start_Order"/>
+    <bpmn:messageFlow id="Message_OF_Provider" name="Authorization request; documented Payment Provider integration" sourceRef="Task_Authorize" targetRef="Participant_PaymentProvider"/>
+    <bpmn:messageFlow id="Message_OF_Confirm" name="Customer confirmation; OpenAPI confirmDelivery" sourceRef="Participant_Customer" targetRef="Task_Confirm"/>
+    <bpmn:messageFlow id="Message_OF_Notify" name="Customer notification" sourceRef="Task_Notify" targetRef="Participant_Customer"/>
+  </bpmn:collaboration>
+  <bpmn:process id="Process_OrderFulfillment" name="Order fulfillment" isExecutable="false">
+    <bpmn:documentation>BP-001. Successful fulfillment plus documented business alternatives. Automatic confirmation is absent under BR-028 and ADR-018.</bpmn:documentation>
+    <bpmn:laneSet id="LaneSet_OrderFulfillment">
+      <bpmn:lane id="Lane_Order" name="Order Management">
+        <bpmn:flowNodeRef>Start_Order</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Validate</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_Valid</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Accept</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_Rejected</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_CompleteOrder</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Payment" name="Payment Processing">
+        <bpmn:flowNodeRef>Task_Authorize</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_Payment</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Reconcile</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_PaymentFailed</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Warehouse" name="Warehouse Operations">
+        <bpmn:flowNodeRef>Task_Prepare</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_Prepared</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_PreparationFailed</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Assignment" name="Delivery and Courier Management">
+        <bpmn:flowNodeRef>Task_CreateDelivery</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Assign</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_Assigned</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Reassign</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Pickup</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Deliver</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_DeliveryOk</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_DeliveryFailed</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Confirm" name="Customer confirmation">
+        <bpmn:flowNodeRef>Task_WaitConfirm</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Confirm</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Notify</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_Completed</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Start_Order" name="Order submitted">
+      <bpmn:documentation>External message: OpenAPI createOrder.</bpmn:documentation>
+      <bpmn:messageEventDefinition id="MessageEventDefinition_Start_Order"/>
+    </bpmn:startEvent>
+    <bpmn:businessRuleTask id="Task_Validate" name="Validate order">
+      <bpmn:documentation>BR-019, BR-020. Verify Customer, Address, items, amount and currency.</bpmn:documentation>
+    </bpmn:businessRuleTask>
+    <bpmn:exclusiveGateway id="Gateway_Valid" name="Is the order valid?" gatewayDirection="Diverging">
+      <bpmn:documentation>BR-019.</bpmn:documentation>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="End_Rejected" name="Order rejected">
+      <bpmn:documentation>No status transition or downstream work.</bpmn:documentation>
+    </bpmn:endEvent>
+    <bpmn:serviceTask id="Task_Accept" name="Accept order">
+      <bpmn:documentation>Order CREATED -&gt; PAYMENT_PENDING. AsyncAPI OrderCreated v1.0.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="Task_Authorize" name="Authorize payment">
+      <bpmn:documentation>Payment PENDING -&gt; AUTHORIZED or FAILED. External integration: Payment Provider. BR-001, BR-002, BR-003, BR-022.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="Gateway_Payment" name="Was payment authorized?" gatewayDirection="Diverging">
+      <bpmn:documentation>BR-003, BR-022.</bpmn:documentation>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="Task_Reconcile" name="Reconcile payment">
+      <bpmn:documentation>BP-005; retain PENDING while ambiguous.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="End_PaymentFailed" name="Payment rejected">
+      <bpmn:documentation>Payment FAILED; Order PAYMENT_FAILED.</bpmn:documentation>
+    </bpmn:endEvent>
+    <bpmn:userTask id="Task_Prepare" name="Prepare order">
+      <bpmn:documentation>OpenAPI startPreparation and completePreparation. NOT_STARTED -&gt; PREPARING -&gt; READY. AsyncAPI OrderPreparationStarted v1.0 and OrderPrepared v1.0. BR-001, BR-014, BR-030.</bpmn:documentation>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="Gateway_Prepared" name="Was preparation successful?" gatewayDirection="Diverging">
+      <bpmn:documentation>BR-014, BR-015. Failure emits AsyncAPI WarehousePreparationFailed v1.0.</bpmn:documentation>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="End_PreparationFailed" name="Preparation failed">
+      <bpmn:documentation>Preparation FAILED; Order PREPARATION_FAILED.</bpmn:documentation>
+    </bpmn:endEvent>
+    <bpmn:serviceTask id="Task_CreateDelivery" name="Create delivery">
+      <bpmn:documentation>Delivery CREATED. AsyncAPI DeliveryCreated v1.0. BR-016.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="Task_Assign" name="Assign courier">
+      <bpmn:documentation>Assignment OFFERED after reservation. AsyncAPI CourierReservationRequested v1.0 and CourierAssigned v1.0. BR-010, BR-011, BR-025, BR-030.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="Gateway_Assigned" name="Did the courier accept?" gatewayDirection="Diverging">
+      <bpmn:documentation>BR-012, BR-024. AsyncAPI AssignmentAccepted, AssignmentDeclined, or AssignmentExpired v1.0.</bpmn:documentation>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="Task_Reassign" name="Select next courier">
+      <bpmn:documentation>BR-013. Bounded reassignment after decline or expiry.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="Task_Pickup" name="Confirm pickup">
+      <bpmn:documentation>OpenAPI recordDeliveryPickup. Delivery ACCEPTED -&gt; PICKED_UP. BR-026.</bpmn:documentation>
+    </bpmn:userTask>
+    <bpmn:userTask id="Task_Deliver" name="Record handover">
+      <bpmn:documentation>OpenAPI recordDeliveryHandoff. PICKED_UP -&gt; DELIVERED. AsyncAPI DeliveryDelivered v1.0. BR-027, BR-030.</bpmn:documentation>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="Gateway_DeliveryOk" name="Was delivery successful?" gatewayDirection="Diverging">
+      <bpmn:documentation>BR-027, BR-034.</bpmn:documentation>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="End_DeliveryFailed" name="Delivery failed">
+      <bpmn:documentation>Delivery FAILED; AsyncAPI DeliveryFailed v1.0.</bpmn:documentation>
+    </bpmn:endEvent>
+    <bpmn:receiveTask id="Task_WaitConfirm" name="Await customer confirmation">
+      <bpmn:documentation>BR-028. No automatic confirmation.</bpmn:documentation>
+    </bpmn:receiveTask>
+    <bpmn:userTask id="Task_Confirm" name="Confirm delivery">
+      <bpmn:documentation>OpenAPI confirmDelivery. DELIVERED -&gt; CONFIRMED -&gt; COMPLETED. AsyncAPI DeliveryConfirmed and DeliveryCompleted v1.0. BR-006, BR-007, BR-017, BR-030.</bpmn:documentation>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="Task_CompleteOrder" name="Complete order">
+      <bpmn:documentation>Order DELIVERED -&gt; COMPLETED. AsyncAPI OrderCompleted v1.0.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:sendTask id="Task_Notify" name="Notify customer">
+      <bpmn:documentation>Documented Notification Service integration; BR-033.</bpmn:documentation>
+    </bpmn:sendTask>
+    <bpmn:endEvent id="End_Completed" name="Order completed">
+      <bpmn:documentation>Order and Delivery COMPLETED.</bpmn:documentation>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_OF_1" sourceRef="Start_Order" targetRef="Task_Validate"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OF_2" sourceRef="Task_Validate" targetRef="Gateway_Valid"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OF_3" sourceRef="Gateway_Valid" targetRef="Task_Accept" name="Yes">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">valid</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OF_4" sourceRef="Gateway_Valid" targetRef="End_Rejected" name="No">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">invalid</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OF_5" sourceRef="Task_Accept" targetRef="Task_Authorize"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OF_6" sourceRef="Task_Authorize" targetRef="Gateway_Payment"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OF_7" sourceRef="Gateway_Payment" targetRef="Task_Prepare" name="Yes">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">authorized</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OF_8" sourceRef="Gateway_Payment" targetRef="Task_Reconcile" name="Unknown">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">unknown</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OF_9" sourceRef="Gateway_Payment" targetRef="End_PaymentFailed" name="No">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">rejected</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OF_10" sourceRef="Task_Reconcile" targetRef="Task_Authorize" name="Definitive retry">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">retry eligible</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OF_11" sourceRef="Task_Prepare" targetRef="Gateway_Prepared"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OF_12" sourceRef="Gateway_Prepared" targetRef="Task_CreateDelivery" name="Yes">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">ready</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OF_13" sourceRef="Gateway_Prepared" targetRef="End_PreparationFailed" name="No">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">failed</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OF_14" sourceRef="Task_CreateDelivery" targetRef="Task_Assign"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OF_15" sourceRef="Task_Assign" targetRef="Gateway_Assigned"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OF_16" sourceRef="Gateway_Assigned" targetRef="Task_Pickup" name="Yes">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">accepted</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OF_17" sourceRef="Gateway_Assigned" targetRef="Task_Reassign" name="No or expired">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">declined or expired</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OF_18" sourceRef="Task_Reassign" targetRef="Task_Assign"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OF_19" sourceRef="Task_Pickup" targetRef="Task_Deliver"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OF_20" sourceRef="Task_Deliver" targetRef="Gateway_DeliveryOk"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OF_21" sourceRef="Gateway_DeliveryOk" targetRef="Task_WaitConfirm" name="Yes">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">delivered</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OF_22" sourceRef="Gateway_DeliveryOk" targetRef="End_DeliveryFailed" name="No">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">failed</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OF_23" sourceRef="Task_WaitConfirm" targetRef="Task_Confirm"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OF_24" sourceRef="Task_Confirm" targetRef="Task_CompleteOrder"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OF_25" sourceRef="Task_CompleteOrder" targetRef="Task_Notify"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OF_26" sourceRef="Task_Notify" targetRef="End_Completed"></bpmn:sequenceFlow>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_OrderFulfillment">
+    <bpmndi:BPMNPlane id="BPMNPlane_OrderFulfillment" bpmnElement="Collaboration_OrderFulfillment">
+      <bpmndi:BPMNShape id="Participant_OrderFulfillment_di" bpmnElement="Participant_OrderFulfillment" isHorizontal="true"><dc:Bounds x="60" y="80" width="2200" height="600"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Order_di" bpmnElement="Lane_Order" isHorizontal="true"><dc:Bounds x="90" y="80" width="2170" height="120"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Payment_di" bpmnElement="Lane_Payment" isHorizontal="true"><dc:Bounds x="90" y="200" width="2170" height="100"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Warehouse_di" bpmnElement="Lane_Warehouse" isHorizontal="true"><dc:Bounds x="90" y="300" width="2170" height="100"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Assignment_di" bpmnElement="Lane_Assignment" isHorizontal="true"><dc:Bounds x="90" y="400" width="2170" height="140"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Confirm_di" bpmnElement="Lane_Confirm" isHorizontal="true"><dc:Bounds x="90" y="540" width="2170" height="140"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_Customer_di" bpmnElement="Participant_Customer" isHorizontal="true"><dc:Bounds x="60" y="700" width="2200" height="80"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_PaymentProvider_di" bpmnElement="Participant_PaymentProvider" isHorizontal="true"><dc:Bounds x="60" y="800" width="2200" height="80"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_Notification_di" bpmnElement="Participant_Notification" isHorizontal="true"><dc:Bounds x="60" y="900" width="2200" height="80"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Start_Order_di" bpmnElement="Start_Order"><dc:Bounds x="120" y="115" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Validate_di" bpmnElement="Task_Validate"><dc:Bounds x="220" y="105" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Valid_di" bpmnElement="Gateway_Valid" isMarkerVisible="true"><dc:Bounds x="390" y="115" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Rejected_di" bpmnElement="End_Rejected"><dc:Bounds x="470" y="180" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Accept_di" bpmnElement="Task_Accept"><dc:Bounds x="490" y="105" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Authorize_di" bpmnElement="Task_Authorize"><dc:Bounds x="650" y="225" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Payment_di" bpmnElement="Gateway_Payment" isMarkerVisible="true"><dc:Bounds x="820" y="235" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Reconcile_di" bpmnElement="Task_Reconcile"><dc:Bounds x="900" y="290" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_PaymentFailed_di" bpmnElement="End_PaymentFailed"><dc:Bounds x="1010" y="300" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Prepare_di" bpmnElement="Task_Prepare"><dc:Bounds x="920" y="325" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Prepared_di" bpmnElement="Gateway_Prepared" isMarkerVisible="true"><dc:Bounds x="1090" y="335" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_PreparationFailed_di" bpmnElement="End_PreparationFailed"><dc:Bounds x="1190" y="390" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_CreateDelivery_di" bpmnElement="Task_CreateDelivery"><dc:Bounds x="1190" y="445" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Assign_di" bpmnElement="Task_Assign"><dc:Bounds x="1340" y="445" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Assigned_di" bpmnElement="Gateway_Assigned" isMarkerVisible="true"><dc:Bounds x="1510" y="455" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Reassign_di" bpmnElement="Task_Reassign"><dc:Bounds x="1510" y="520" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Pickup_di" bpmnElement="Task_Pickup"><dc:Bounds x="1620" y="445" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Deliver_di" bpmnElement="Task_Deliver"><dc:Bounds x="1770" y="445" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_DeliveryOk_di" bpmnElement="Gateway_DeliveryOk" isMarkerVisible="true"><dc:Bounds x="1930" y="455" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_DeliveryFailed_di" bpmnElement="End_DeliveryFailed"><dc:Bounds x="2010" y="520" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_WaitConfirm_di" bpmnElement="Task_WaitConfirm"><dc:Bounds x="1930" y="570" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Confirm_di" bpmnElement="Task_Confirm"><dc:Bounds x="2070" y="570" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_CompleteOrder_di" bpmnElement="Task_CompleteOrder"><dc:Bounds x="2070" y="105" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Notify_di" bpmnElement="Task_Notify"><dc:Bounds x="2130" y="640" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Completed_di" bpmnElement="End_Completed"><dc:Bounds x="2220" y="650" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_OF_1_di" bpmnElement="Flow_OF_1"><di:waypoint x="145" y="140"/><di:waypoint x="285" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OF_2_di" bpmnElement="Flow_OF_2"><di:waypoint x="285" y="140"/><di:waypoint x="415" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OF_3_di" bpmnElement="Flow_OF_3"><di:waypoint x="415" y="140"/><di:waypoint x="555" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OF_4_di" bpmnElement="Flow_OF_4"><di:waypoint x="415" y="140"/><di:waypoint x="495" y="205"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OF_5_di" bpmnElement="Flow_OF_5"><di:waypoint x="555" y="140"/><di:waypoint x="715" y="260"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OF_6_di" bpmnElement="Flow_OF_6"><di:waypoint x="715" y="260"/><di:waypoint x="845" y="260"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OF_7_di" bpmnElement="Flow_OF_7"><di:waypoint x="845" y="260"/><di:waypoint x="985" y="360"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OF_8_di" bpmnElement="Flow_OF_8"><di:waypoint x="845" y="260"/><di:waypoint x="965" y="325"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OF_9_di" bpmnElement="Flow_OF_9"><di:waypoint x="845" y="260"/><di:waypoint x="1035" y="325"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OF_10_di" bpmnElement="Flow_OF_10"><di:waypoint x="965" y="325"/><di:waypoint x="715" y="260"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OF_11_di" bpmnElement="Flow_OF_11"><di:waypoint x="985" y="360"/><di:waypoint x="1115" y="360"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OF_12_di" bpmnElement="Flow_OF_12"><di:waypoint x="1115" y="360"/><di:waypoint x="1255" y="480"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OF_13_di" bpmnElement="Flow_OF_13"><di:waypoint x="1115" y="360"/><di:waypoint x="1215" y="415"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OF_14_di" bpmnElement="Flow_OF_14"><di:waypoint x="1255" y="480"/><di:waypoint x="1405" y="480"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OF_15_di" bpmnElement="Flow_OF_15"><di:waypoint x="1405" y="480"/><di:waypoint x="1535" y="480"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OF_16_di" bpmnElement="Flow_OF_16"><di:waypoint x="1535" y="480"/><di:waypoint x="1685" y="480"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OF_17_di" bpmnElement="Flow_OF_17"><di:waypoint x="1535" y="480"/><di:waypoint x="1575" y="555"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OF_18_di" bpmnElement="Flow_OF_18"><di:waypoint x="1575" y="555"/><di:waypoint x="1405" y="480"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OF_19_di" bpmnElement="Flow_OF_19"><di:waypoint x="1685" y="480"/><di:waypoint x="1835" y="480"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OF_20_di" bpmnElement="Flow_OF_20"><di:waypoint x="1835" y="480"/><di:waypoint x="1955" y="480"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OF_21_di" bpmnElement="Flow_OF_21"><di:waypoint x="1955" y="480"/><di:waypoint x="1995" y="605"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OF_22_di" bpmnElement="Flow_OF_22"><di:waypoint x="1955" y="480"/><di:waypoint x="2035" y="545"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OF_23_di" bpmnElement="Flow_OF_23"><di:waypoint x="1995" y="605"/><di:waypoint x="2135" y="605"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OF_24_di" bpmnElement="Flow_OF_24"><di:waypoint x="2135" y="605"/><di:waypoint x="2135" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OF_25_di" bpmnElement="Flow_OF_25"><di:waypoint x="2135" y="140"/><di:waypoint x="2195" y="675"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OF_26_di" bpmnElement="Flow_OF_26"><di:waypoint x="2195" y="675"/><di:waypoint x="2245" y="675"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Message_OF_Submit_di" bpmnElement="Message_OF_Submit"><di:waypoint x="160" y="740"/><di:waypoint x="145" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Message_OF_Provider_di" bpmnElement="Message_OF_Provider"><di:waypoint x="715" y="260"/><di:waypoint x="160" y="840"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Message_OF_Confirm_di" bpmnElement="Message_OF_Confirm"><di:waypoint x="160" y="740"/><di:waypoint x="2135" y="605"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Message_OF_Notify_di" bpmnElement="Message_OF_Notify"><di:waypoint x="2195" y="675"/><di:waypoint x="160" y="740"/></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

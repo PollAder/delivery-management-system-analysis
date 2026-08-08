@@ -1,0 +1,45 @@
+@startuml
+title Map Adapter Service - C4 Component View
+left to right direction
+skinparam shadowing false
+skinparam linetype ortho
+skinparam componentStyle rectangle
+
+' OpenSpec: microservices Map Adapter Service, integrations Map Provider
+' OpenAPI: geocodeAddress, estimateRoute
+' AsyncAPI: MapLookupFailed
+' DB schema: map_adapter_service
+' BR: BR-009, BR-030, BR-034, BR-035
+' ADR: ADR-011
+
+package "Map Adapter Service" {
+  component "REST Interface\nGeocoding and route-estimate requests" as api
+  component "Request Validation and Idempotency\nStable request hash and safe replay" as validation
+  component "Safe Cache\nProvider source and freshness" as cache
+  component "Provider Resilience\nDeadline, bounded retry, circuit breaker" as resilience
+  component "Provider Adapter\nMap Provider protocol isolation" as provider_adapter
+  component "Failure Publication\nOperationally material lookup failure" as failure
+  component "Persistence\nLookups, cache, idempotency, outbox" as persistence
+}
+rectangle "Delivery Service / Assignment Service" as callers
+rectangle "Map Provider" as provider
+database "map_adapter_service\nPostgreSQL" as db
+queue "Kafka" as kafka
+
+callers --> api : REST
+api --> validation : Validate request/idempotency
+validation --> cache : Check safe unexpired result
+cache --> persistence : Read/write provider-derived result
+validation --> resilience : Cache miss
+resilience --> provider_adapter : Permitted bounded call
+provider_adapter --> provider : Documented external integration
+resilience --> persistence : Record source, freshness, outcome
+persistence --> db : Exclusive schema access
+resilience --> failure : Material failure after policy
+failure --> persistence : Outbox intent
+failure ..> kafka : MapLookupFailed
+
+note bottom of cache
+Cached provider-derived data is advisory and never becomes business truth.
+end note
+@enduml

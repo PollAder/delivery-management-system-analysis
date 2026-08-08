@@ -1,0 +1,76 @@
+﻿@startuml
+title Notification Adapter Service - Physical ERD (notification_adapter_service)
+left to right direction
+hide methods
+hide stereotypes
+skinparam shadowing false
+skinparam linetype ortho
+skinparam packageStyle rectangle
+skinparam class {
+  BackgroundColor #F8FAFC
+  BorderColor #334155
+  ArrowColor #475569
+  FontColor #0F172A
+}
+package "notification_adapter_service\nExclusive owner: Notification Adapter Service" as pkg_notification #F1F5F9 {
+  entity "notification_attempts" as ns_attempts {
+    * id : uuid <<PK>>
+    --
+    source_event_id + channel + attempt_number <<UK>>
+    source_event_id : uuid <<logical event reference>>
+    channel : varchar(16)
+    attempt_number : integer
+    provider_reference : varchar(200)?
+    accepted_by_provider_at / delivered_by_provider_at : timestamptz?
+    failed_at / dead_lettered_at : timestamptz?
+    retryable : boolean?
+    failure_code : varchar(64)?
+    version : bigint
+    created_at / updated_at : timestamptz
+    correlation_id / request_id : uuid
+  }
+  entity "idempotency_records" as ns_idem {
+    * id : uuid <<PK>>
+    --
+    actor_scope + operation_scope + idempotency_key <<UK>>
+    request_hash : char(64)
+    response_status / response_payload / response_reference
+    processing_state : varchar(32)
+    created_at / completed_at / expires_at : timestamptz
+    correlation_id / request_id : uuid
+  }
+  entity "outbox_events" as ns_outbox {
+    * event_id : uuid <<PK>>
+    --
+    aggregate_type / aggregate_id
+    event_type / event_version
+    payload / headers : jsonb
+    correlation_id / causation_id : uuid
+    occurred_at / created_at / published_at : timestamptz
+    retry_count : integer
+    status : varchar(32)
+    last_error : text?
+  }
+  entity "inbox_events" as ns_inbox {
+    * id : uuid <<PK>>
+    --
+    event_id + consumer_name <<UK>>
+    message_type : varchar(128)
+    received_at / processed_at : timestamptz
+    processing_status : varchar(32)
+    retry_count : integer
+    payload_hash : char(64)
+    correlation_id : uuid
+    last_error : text?
+  }
+}
+note right of ns_attempts
+source_event_id is the identity of a consumed Kafka event.
+It is not a database foreign key or owned business status.
+end note
+legend bottom
+  No SQL foreign keys exist in this schema.
+  Notification attempt state is derived from lifecycle timestamps and failure fields.
+endlegend
+@enduml
+

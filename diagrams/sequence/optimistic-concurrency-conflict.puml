@@ -1,0 +1,62 @@
+@startuml
+title Optimistic concurrency conflict on Order cancellation
+autonumber
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+actor "Customer client" as customer
+actor "Support client" as support
+participant "Order Service" as order
+database "order_service\norders, order_history,\nidempotency_records" as orderdb
+database "order_service\noutbox_events" as outbox
+queue "Kafka" as kafka
+
+note over customer,kafka
+Purpose: serialize two valid-looking commands made from the same aggregate version,
+reject the stale loser without side effects, then refresh and retry deliberately.
+end note
+
+' OpenAPI: getOrder, requestOrderCancellation
+' Business Rule: BR-004, BR-009, BR-029, BR-032
+' Table: order_service.orders, order_service.order_history, order_service.idempotency_records, order_service.outbox_events
+' Event: OrderCancellationRequested v1.0
+
+par both clients read the same representation
+  customer -> order : getOrder\nRequest/Correlation IDs
+  order -> orderdb : read Order version=7
+  order --> customer : 200 OK\nETag: "7"
+else
+  support -> order : getOrder\nRequest/Correlation IDs
+  order -> orderdb : read Order version=7
+  order --> support : 200 OK\nETag: "7"
+end
+
+par first command reaches authoritative update
+  customer -> order : requestOrderCancellation\nIf-Match: "7", Idempotency-Key A,\nRequest/Correlation IDs
+  order -> orderdb : begin local transaction
+  order -> orderdb : UPDATE ... WHERE id=? AND version=7\nrecord intent; version=8; append History
+  order -> outbox : append OrderCancellationRequested v1.0
+  order -> orderdb : commit
+  order --> customer : 202 Accepted\nETag: "8"
+  outbox ->> kafka : OrderCancellationRequested v1.0
+else competing stale command
+  support -> order : requestOrderCancellation\nIf-Match: "7", Idempotency-Key B,\nRequest/Correlation IDs
+  order -> orderdb : UPDATE ... WHERE id=? AND version=7
+  orderdb --> order : zero rows; current version=8
+  order -> orderdb : rollback; no History/outbox/idempotency success
+  order --> support : 412 Precondition Failed\ncurrent ETag: "8" + Correlation ID
+end
+
+support -> order : getOrder\nRequest/Correlation IDs
+order -> orderdb : read current Order version=8
+order --> support : 200 OK\nETag: "8", cancellation already CONVERGING
+
+alt desired effect already represented
+  support -> order : requestOrderCancellation\nIf-Match: "8", same intended content,\nnew authorized Idempotency-Key if needed
+  order -> orderdb : validate current eligibility and idempotency
+  order --> support : 202 Accepted\nrecorded/converging outcome, no duplicate effect
+else refreshed state makes command forbidden
+  order --> support : 409/422\nstable business error; no side effect
+end
+@enduml

@@ -1,0 +1,90 @@
+@startuml
+title Delivery handoff, Customer confirmation, and completion
+autonumber
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+actor "Courier" as courier
+actor "Customer" as customer
+participant "Delivery Service" as delivery
+database "delivery_service\nidempotency_records,\ndeliveries, delivery_history" as deliverydb
+database "delivery_service\noutbox_events" as deliveryout
+queue "Kafka" as kafka
+database "order_service\ninbox_events" as orderin
+participant "Order Service" as order
+database "order_service\norders, order_history,\noutbox_events" as orderdb
+database "notification_adapter_service\ninbox_events" as notificationin
+participant "Notification Adapter Service" as notification
+database "notification_adapter_service\nnotification_attempts" as notificationdb
+participant "Notification Service" as notificationprovider <<external>>
+
+note over courier,notificationprovider
+Purpose: distinguish Courier handoff, explicit Customer confirmation, Delivery
+completion, Order convergence, and independent notification delivery.
+Elapsed time never auto-confirms a Delivery.
+end note
+
+' OpenAPI: recordDeliveryHandoff, confirmDelivery
+' Business Rule: BR-006, BR-007, BR-009, BR-017, BR-027, BR-028, BR-033, BR-038
+' Table: delivery_service.deliveries, delivery_service.delivery_history, order_service.orders, notification_adapter_service.notification_attempts
+' Event: DeliveryDelivered v1.0, DeliveryConfirmed v1.0, DeliveryCompleted v1.0, OrderCompleted v1.0, NotificationDeliveryFailed v1.0
+
+courier -> delivery : recordDeliveryHandoff\nBearer token, Request/Correlation IDs,\nIdempotency-Key, If-Match, evidence
+delivery -> deliverydb : local transaction\ncheck committed Courier, version, PICKED_UP
+delivery -> deliverydb : PICKED_UP -> DELIVERED; handoff evidence\nappend History; version +1
+delivery -> deliveryout : append DeliveryDelivered v1.0
+delivery -> deliverydb : commit
+delivery --> courier : 200 OK\nstatus DELIVERED + ETag
+deliveryout ->> kafka : DeliveryDelivered v1.0
+
+opt confirmation delayed beyond configured threshold
+  delivery -> deliverydb : retain DELIVERED; audit aging/reminder decision
+  note over delivery,customer
+  BR-028 and ADR-018: reminder and Support review only.
+  There is no automatic confirmation transition.
+  end note
+end
+
+customer -> delivery : confirmDelivery\nBearer token, Request/Correlation IDs,\nIdempotency-Key, If-Match, evidence
+delivery -> delivery : authorize owning Customer
+delivery -> deliverydb : begin local transaction
+delivery -> deliverydb : check idempotency + version + DELIVERED
+alt equivalent duplicate confirmation
+  deliverydb --> delivery : original confirmation/completion outcome
+  delivery --> customer : 200 OK\noriginal Delivery + ETag
+else wrong Customer, missing evidence, or premature confirmation
+  delivery -> deliverydb : rollback; no status change
+  delivery --> customer : 403 or 422\nstable error + Correlation ID
+else stale version
+  delivery -> deliverydb : rollback
+  delivery --> customer : 412 Precondition Failed\ncurrent ETag
+else valid explicit confirmation
+  delivery -> deliverydb : DELIVERED -> CONFIRMED\nactor/time/evidence + History; version +1
+  delivery -> deliveryout : append DeliveryConfirmed v1.0
+  delivery -> deliverydb : CONFIRMED -> COMPLETED\nappend History; version +1
+  delivery -> deliveryout : append DeliveryCompleted v1.0
+  delivery -> deliverydb : store idempotent outcome; commit
+  delivery --> customer : 200 OK\nstatus COMPLETED + ETag
+  deliveryout ->> kafka : DeliveryConfirmed v1.0
+  deliveryout ->> kafka : DeliveryCompleted v1.0
+end
+
+par Order convergence
+  kafka ->> orderin : DeliveryCompleted v1.0
+  order -> orderin : deduplicate + current-state/version check
+  order -> orderdb : local transaction\nDELIVERED -> COMPLETED; Order History\nappend OrderCompleted v1.0; commit
+  order ->> kafka : OrderCompleted v1.0
+else Notification delivery
+  kafka ->> notificationin : DeliveryDelivered / DeliveryConfirmed /\nDeliveryCompleted v1.0
+  notification -> notificationin : deduplicate each event
+  notification -> notificationdb : record notification attempt locally
+  notification -> notificationprovider : send approved template\nCorrelation/trace context where supported
+  alt provider delivery failure after bounded retry
+    notification -> notificationdb : record failure/dead-letter evidence
+    notification ->> kafka : NotificationDeliveryFailed v1.0
+  else provider accepts request
+    notificationprovider --> notification : accepted (not proof of receipt)
+  end
+end
+@enduml

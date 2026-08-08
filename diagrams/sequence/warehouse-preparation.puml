@@ -1,0 +1,85 @@
+@startuml
+title Warehouse preparation
+autonumber
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+participant "Payment Service" as payment
+database "payment_service\noutbox_events" as paymentout
+queue "Kafka" as kafka
+database "warehouse_service\ninbox_events" as warehousein
+participant "Warehouse Service" as warehouse
+database "warehouse_service\npreparations,\npreparation_history" as warehousedb
+database "warehouse_service\noutbox_events" as warehouseout
+actor "Warehouse Employee" as employee
+
+note over payment,employee
+Purpose: consume Payment authorization idempotently, create preparation state,
+and record allowed preparation outcomes with local transactions and durable events.
+end note
+
+' OpenAPI: startPreparation, completePreparation, failPreparation
+' Business Rule: BR-001, BR-009, BR-014, BR-015, BR-030, BR-031, BR-035, BR-036
+' Table: warehouse_service.inbox_events, warehouse_service.preparations, warehouse_service.preparation_history, warehouse_service.outbox_events
+' Event: PaymentAuthorized v1.0, OrderPreparationStarted v1.0, OrderPrepared v1.0, WarehousePreparationFailed v1.0
+
+payment -> paymentout : committed Payment AUTHORIZED fact
+paymentout ->> kafka : PaymentAuthorized v1.0\nCorrelation ID + aggregate version
+kafka ->> warehousein : PaymentAuthorized v1.0\nat-least-once
+warehousein -> warehouse : deliver event
+warehouse -> warehousein : validate event_id, payload_hash,\nownership and schema
+alt duplicate already processed
+  warehousein --> warehouse : original consumer outcome
+else unknown Order reference or permanent invalid event
+  warehouse -> warehousein : record permanent failure
+  warehousein ->> kafka : original event + sanitized metadata\ndms.payment-management.payment-events.dead-letter.v1
+else transient processing failure
+  loop bounded exponential backoff + jitter
+    warehousein ->> kafka : retry original event identity\ndms.payment-management.payment-events.retry.v1
+    kafka ->> warehousein : redelivery
+  end
+  alt retry exhausted
+    warehousein ->> kafka : dead-letter original event identity
+  else retry succeeds
+    warehouse -> warehousedb : begin local transaction
+    warehouse -> warehousedb : insert preparation NOT_STARTED, version=1
+    warehouse -> warehousein : mark processed; commit
+  end
+else first valid delivery
+  warehouse -> warehousedb : begin local transaction
+  warehouse -> warehousedb : insert preparation NOT_STARTED, version=1
+  warehouse -> warehousein : mark processed; commit
+end
+
+employee -> warehouse : startPreparation\nRequest/Correlation IDs, Idempotency-Key, If-Match
+warehouse -> warehousedb : begin local transaction
+warehouse -> warehousedb : version check; NOT_STARTED -> PREPARING\nappend History; version +1
+warehouse -> warehouseout : append OrderPreparationStarted v1.0
+warehouse -> warehousedb : commit
+warehouse --> employee : 200 OK\nstatus PREPARING + ETag
+warehouseout ->> kafka : OrderPreparationStarted v1.0
+
+alt all OrderItems and packaging checks complete
+  employee -> warehouse : completePreparation\nRequest/Correlation IDs, Idempotency-Key, If-Match
+  warehouse -> warehousedb : begin local transaction
+  warehouse -> warehousedb : PREPARING -> READY; checks=true\nappend History; version +1
+  warehouse -> warehouseout : append OrderPrepared v1.0
+  warehouse -> warehousedb : commit
+  warehouse --> employee : 200 OK\nstatus READY + ETag
+  warehouseout ->> kafka : OrderPrepared v1.0
+else preparation business failure
+  employee -> warehouse : failPreparation\nreason, Request/Correlation IDs,\nIdempotency-Key, If-Match
+  warehouse -> warehousedb : begin local transaction
+  warehouse -> warehousedb : PREPARING -> FAILED; append History\nversion +1
+  warehouse -> warehouseout : append WarehousePreparationFailed v1.0
+  warehouse -> warehousedb : commit
+  warehouse --> employee : 200 OK\nstatus FAILED + ETag
+  warehouseout ->> kafka : WarehousePreparationFailed v1.0
+  opt authorized retry with new attempt identity
+    employee -> warehouse : startPreparation
+    warehouse -> warehousedb : FAILED -> PREPARING; append History
+    warehouse --> employee : 200 OK
+  end
+end
+@enduml

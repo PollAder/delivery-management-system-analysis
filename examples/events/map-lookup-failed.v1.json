@@ -1,0 +1,25 @@
+{
+  "eventId": "00000000-0000-4000-8000-000000000032",
+  "eventType": "MapLookupFailed",
+  "eventVersion": "1.0",
+  "occurredAt": "2026-07-20T14:36:00Z",
+  "producer": "Map Adapter Service",
+  "correlationId": "dddddddd-0000-4000-8000-000000000004",
+  "causationId": "10000000-0000-4000-8000-000000000032",
+  "traceId": "00000000000000000000000000000020",
+  "aggregateType": "MapLookup",
+  "aggregateId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  "partitionKey": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  "payload": {
+    "mapLookupId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "lookupType": "ROUTE_ESTIMATE",
+    "failureCode": "PROVIDER_UNAVAILABLE",
+    "retryable": true
+  },
+  "metadata": {
+    "aggregateVersion": 5,
+    "dataClassification": "INTERNAL",
+    "replayed": false
+  }
+}
+

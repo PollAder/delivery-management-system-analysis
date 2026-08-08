@@ -1,0 +1,45 @@
+@startuml
+title Notification Adapter Service - C4 Component View
+left to right direction
+skinparam shadowing false
+skinparam linetype ortho
+skinparam componentStyle rectangle
+
+' OpenSpec: microservices Notification Adapter Service, integrations Notification Service
+' OpenAPI: listNotificationAttempts, retryNotificationAttempt
+' AsyncAPI: consumed business facts, NotificationDeliveryFailed
+' DB schema: notification_adapter_service
+' BR: BR-009, BR-030, BR-031, BR-033, BR-034
+' ADR: ADR-011
+
+package "Notification Adapter Service" {
+  component "REST Interface\nOperational attempt query and controlled retry" as api
+  component "Event Consumer and Inbox\nRelevant business facts; deduplication" as consumer
+  component "Notification Dispatch\nTranslate facts to approved channel/template request" as dispatch
+  component "Attempt and Retry Management\nBounded provider retry and failure visibility" as attempts
+  component "Provider Adapter\nNotification Service isolation" as provider_adapter
+  component "Outbox Publishing\nNotification failure fact" as outbox
+  component "Persistence\nAttempts, inbox, idempotency, outbox" as persistence
+}
+actor "Support Operator" as support
+rectangle "Notification Service" as provider
+database "notification_adapter_service\nPostgreSQL" as db
+queue "Kafka" as kafka
+
+support --> api : REST
+api --> attempts : Controlled retry
+kafka ..> consumer : Payment, preparation, Assignment, Delivery, Order facts
+consumer --> dispatch : Valid first delivery
+dispatch --> attempts : Create attempt
+attempts --> provider_adapter : Send/retry request
+provider_adapter --> provider : Documented external integration
+attempts --> persistence : Persist outcome
+consumer --> persistence : Inbox deduplication
+persistence --> db : Exclusive schema access
+attempts --> outbox : Retry exhaustion
+outbox ..> kafka : NotificationDeliveryFailed
+
+note bottom of dispatch
+Notification failure never mutates or reverses core business status.
+end note
+@enduml

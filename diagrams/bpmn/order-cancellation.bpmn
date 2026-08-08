@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_OrderCancellation" targetNamespace="https://example.invalid/dms/bpmn/OrderCancellation" exporter="Codex" exporterVersion="1.0">
+  <bpmn:collaboration id="Collaboration_OrderCancellation">
+    <bpmn:participant id="Participant_OrderCancellation" name="Delivery Management System" processRef="Process_OrderCancellation"/>
+    <bpmn:participant id="Participant_CancelRequester" name="Customer or Support Operator"/>
+    <bpmn:participant id="Participant_CancelNotify" name="Notification Management"/>
+    <bpmn:messageFlow id="Message_OC_Request" name="Cancellation request; OpenAPI requestOrderCancellation" sourceRef="Participant_CancelRequester" targetRef="Start_Cancel"/>
+    <bpmn:messageFlow id="Message_OC_Notify" name="Cancellation outcome notification" sourceRef="Task_NotifyCancel" targetRef="Participant_CancelRequester"/>
+  </bpmn:collaboration>
+  <bpmn:process id="Process_OrderCancellation" name="Order cancellation" isExecutable="false">
+    <bpmn:documentation>BP-002. Cancellation is eventual convergence, not a distributed transaction. Financial compensation is authorization voiding; no refund contract exists.</bpmn:documentation>
+    <bpmn:laneSet id="LaneSet_OrderCancellation">
+      <bpmn:lane id="Lane_CancelOrder" name="Order Management">
+        <bpmn:flowNodeRef>Start_Cancel</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_CheckEligibility</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_Allowed</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_CancelRejected</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_RecordIntent</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_Phase</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Converge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_Converged</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_Pending</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_FinalCancel</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_CancelPayment" name="Payment Processing">
+        <bpmn:flowNodeRef>Task_CancelPendingPayment</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_VoidPayment</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_CancelWarehouse" name="Warehouse Operations">
+        <bpmn:flowNodeRef>Task_StopPreparation</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_DisposePrepared</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_CancelAssignment" name="Courier Assignment">
+        <bpmn:flowNodeRef>Task_ReleaseAssignment</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_CancelDelivery" name="Delivery Management">
+        <bpmn:flowNodeRef>Task_CancelDelivery</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_NotifyCancel</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_Cancelled</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Start_Cancel" name="Cancellation requested">
+      <bpmn:documentation>OpenAPI requestOrderCancellation.</bpmn:documentation>
+      <bpmn:messageEventDefinition id="MessageEventDefinition_Start_Cancel"/>
+    </bpmn:startEvent>
+    <bpmn:businessRuleTask id="Task_CheckEligibility" name="Check cancellation eligibility">
+      <bpmn:documentation>BR-004, BR-029, BR-032.</bpmn:documentation>
+    </bpmn:businessRuleTask>
+    <bpmn:exclusiveGateway id="Gateway_Allowed" name="Is cancellation allowed?" gatewayDirection="Diverging">
+      <bpmn:documentation>BR-004, BR-032.</bpmn:documentation>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="End_CancelRejected" name="Cancellation rejected">
+      <bpmn:documentation>After DELIVERED, CONFIRMED, or COMPLETED cancellation is forbidden.</bpmn:documentation>
+    </bpmn:endEvent>
+    <bpmn:serviceTask id="Task_RecordIntent" name="Record cancellation intent">
+      <bpmn:documentation>AsyncAPI OrderCancellationRequested v1.0. BR-005.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="Gateway_Phase" name="Which phase is active?" gatewayDirection="Diverging">
+      <bpmn:documentation>BR-005, BR-023, BR-037.</bpmn:documentation>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="Task_CancelPendingPayment" name="Cancel pending payment">
+      <bpmn:documentation>Payment PENDING -&gt; CANCELLED.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="Task_VoidPayment" name="Void authorization">
+      <bpmn:documentation>AUTHORIZED -&gt; VOID_PENDING -&gt; VOIDED. External Payment Provider integration. BR-023.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="Task_StopPreparation" name="Stop preparation">
+      <bpmn:documentation>NOT_STARTED or PREPARING -&gt; CANCELLED; WarehousePreparationCancelled v1.0.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="Task_DisposePrepared" name="Record package disposition">
+      <bpmn:documentation>BR-037. Preparation remains READY.</bpmn:documentation>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="Task_ReleaseAssignment" name="Release assignment">
+      <bpmn:documentation>OFFERED or ACCEPTED before pickup -&gt; CANCELLED; AssignmentCancelled v1.0.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="Task_CancelDelivery" name="Cancel delivery">
+      <bpmn:documentation>Eligible Delivery state -&gt; CANCELLED; DeliveryCancelled v1.0.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="Task_Converge" name="Converge cancellation outcomes">
+      <bpmn:documentation>BR-005, BR-023, BR-037. AsyncAPI outcome events.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="Gateway_Converged" name="Are required outcomes complete?" gatewayDirection="Diverging">
+      <bpmn:documentation>BR-005, BR-023.</bpmn:documentation>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="End_Pending" name="Cancellation pending compensation">
+      <bpmn:documentation>Expose eventual-consistency lag; do not claim finality.</bpmn:documentation>
+    </bpmn:endEvent>
+    <bpmn:serviceTask id="Task_FinalCancel" name="Finalize order cancellation">
+      <bpmn:documentation>Eligible Order status -&gt; CANCELLED; OrderCancelled v1.0.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:sendTask id="Task_NotifyCancel" name="Notify cancellation outcome">
+      <bpmn:documentation>Notification Service integration; BR-033.</bpmn:documentation>
+    </bpmn:sendTask>
+    <bpmn:endEvent id="End_Cancelled" name="Order cancelled">
+      <bpmn:documentation>Final cancellation converged.</bpmn:documentation>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_OC_1" sourceRef="Start_Cancel" targetRef="Task_CheckEligibility"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OC_2" sourceRef="Task_CheckEligibility" targetRef="Gateway_Allowed"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OC_3" sourceRef="Gateway_Allowed" targetRef="Task_RecordIntent" name="Yes">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">eligible</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OC_4" sourceRef="Gateway_Allowed" targetRef="End_CancelRejected" name="No">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">forbidden</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OC_5" sourceRef="Task_RecordIntent" targetRef="Gateway_Phase"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OC_6" sourceRef="Gateway_Phase" targetRef="Task_CancelPendingPayment" name="Before authorization">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">pending</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OC_7" sourceRef="Gateway_Phase" targetRef="Task_VoidPayment" name="Authorized">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">authorized</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OC_8" sourceRef="Gateway_Phase" targetRef="Task_StopPreparation" name="Preparing">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">preparing</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OC_9" sourceRef="Gateway_Phase" targetRef="Task_DisposePrepared" name="Prepared">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">ready</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OC_10" sourceRef="Gateway_Phase" targetRef="Task_ReleaseAssignment" name="Assigned">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">assigned</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OC_11" sourceRef="Gateway_Phase" targetRef="Task_CancelDelivery" name="Delivery created">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">delivery active</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OC_12" sourceRef="Task_CancelPendingPayment" targetRef="Task_Converge"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OC_13" sourceRef="Task_VoidPayment" targetRef="Task_Converge"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OC_14" sourceRef="Task_StopPreparation" targetRef="Task_Converge"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OC_15" sourceRef="Task_DisposePrepared" targetRef="Task_Converge"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OC_16" sourceRef="Task_ReleaseAssignment" targetRef="Task_Converge"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OC_17" sourceRef="Task_CancelDelivery" targetRef="Task_Converge"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OC_18" sourceRef="Task_Converge" targetRef="Gateway_Converged"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OC_19" sourceRef="Gateway_Converged" targetRef="Task_FinalCancel" name="Yes">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">complete</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OC_20" sourceRef="Gateway_Converged" targetRef="End_Pending" name="No">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">incomplete</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OC_21" sourceRef="Task_FinalCancel" targetRef="Task_NotifyCancel"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_OC_22" sourceRef="Task_NotifyCancel" targetRef="End_Cancelled"></bpmn:sequenceFlow>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_OrderCancellation">
+    <bpmndi:BPMNPlane id="BPMNPlane_OrderCancellation" bpmnElement="Collaboration_OrderCancellation">
+      <bpmndi:BPMNShape id="Participant_OrderCancellation_di" bpmnElement="Participant_OrderCancellation" isHorizontal="true"><dc:Bounds x="60" y="80" width="2200" height="520"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_CancelOrder_di" bpmnElement="Lane_CancelOrder" isHorizontal="true"><dc:Bounds x="90" y="80" width="2170" height="140"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_CancelPayment_di" bpmnElement="Lane_CancelPayment" isHorizontal="true"><dc:Bounds x="90" y="220" width="2170" height="90"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_CancelWarehouse_di" bpmnElement="Lane_CancelWarehouse" isHorizontal="true"><dc:Bounds x="90" y="310" width="2170" height="90"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_CancelAssignment_di" bpmnElement="Lane_CancelAssignment" isHorizontal="true"><dc:Bounds x="90" y="400" width="2170" height="90"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_CancelDelivery_di" bpmnElement="Lane_CancelDelivery" isHorizontal="true"><dc:Bounds x="90" y="490" width="2170" height="110"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_CancelRequester_di" bpmnElement="Participant_CancelRequester" isHorizontal="true"><dc:Bounds x="60" y="640" width="2200" height="80"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_CancelNotify_di" bpmnElement="Participant_CancelNotify" isHorizontal="true"><dc:Bounds x="60" y="740" width="2200" height="80"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Start_Cancel_di" bpmnElement="Start_Cancel"><dc:Bounds x="120" y="115" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_CheckEligibility_di" bpmnElement="Task_CheckEligibility"><dc:Bounds x="230" y="105" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Allowed_di" bpmnElement="Gateway_Allowed" isMarkerVisible="true"><dc:Bounds x="400" y="115" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_CancelRejected_di" bpmnElement="End_CancelRejected"><dc:Bounds x="490" y="180" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_RecordIntent_di" bpmnElement="Task_RecordIntent"><dc:Bounds x="500" y="105" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Phase_di" bpmnElement="Gateway_Phase" isMarkerVisible="true"><dc:Bounds x="680" y="115" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_CancelPendingPayment_di" bpmnElement="Task_CancelPendingPayment"><dc:Bounds x="800" y="225" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_VoidPayment_di" bpmnElement="Task_VoidPayment"><dc:Bounds x="970" y="225" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_StopPreparation_di" bpmnElement="Task_StopPreparation"><dc:Bounds x="800" y="315" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_DisposePrepared_di" bpmnElement="Task_DisposePrepared"><dc:Bounds x="970" y="315" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_ReleaseAssignment_di" bpmnElement="Task_ReleaseAssignment"><dc:Bounds x="800" y="405" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_CancelDelivery_di" bpmnElement="Task_CancelDelivery"><dc:Bounds x="970" y="485" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Converge_di" bpmnElement="Task_Converge"><dc:Bounds x="1210" y="105" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Converged_di" bpmnElement="Gateway_Converged" isMarkerVisible="true"><dc:Bounds x="1400" y="115" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Pending_di" bpmnElement="End_Pending"><dc:Bounds x="1500" y="180" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_FinalCancel_di" bpmnElement="Task_FinalCancel"><dc:Bounds x="1510" y="105" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_NotifyCancel_di" bpmnElement="Task_NotifyCancel"><dc:Bounds x="1690" y="485" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Cancelled_di" bpmnElement="End_Cancelled"><dc:Bounds x="1870" y="495" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_OC_1_di" bpmnElement="Flow_OC_1"><di:waypoint x="145" y="140"/><di:waypoint x="295" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OC_2_di" bpmnElement="Flow_OC_2"><di:waypoint x="295" y="140"/><di:waypoint x="425" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OC_3_di" bpmnElement="Flow_OC_3"><di:waypoint x="425" y="140"/><di:waypoint x="565" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OC_4_di" bpmnElement="Flow_OC_4"><di:waypoint x="425" y="140"/><di:waypoint x="515" y="205"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OC_5_di" bpmnElement="Flow_OC_5"><di:waypoint x="565" y="140"/><di:waypoint x="705" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OC_6_di" bpmnElement="Flow_OC_6"><di:waypoint x="705" y="140"/><di:waypoint x="865" y="260"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OC_7_di" bpmnElement="Flow_OC_7"><di:waypoint x="705" y="140"/><di:waypoint x="1035" y="260"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OC_8_di" bpmnElement="Flow_OC_8"><di:waypoint x="705" y="140"/><di:waypoint x="865" y="350"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OC_9_di" bpmnElement="Flow_OC_9"><di:waypoint x="705" y="140"/><di:waypoint x="1035" y="350"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OC_10_di" bpmnElement="Flow_OC_10"><di:waypoint x="705" y="140"/><di:waypoint x="865" y="440"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OC_11_di" bpmnElement="Flow_OC_11"><di:waypoint x="705" y="140"/><di:waypoint x="1035" y="520"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OC_12_di" bpmnElement="Flow_OC_12"><di:waypoint x="865" y="260"/><di:waypoint x="1275" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OC_13_di" bpmnElement="Flow_OC_13"><di:waypoint x="1035" y="260"/><di:waypoint x="1275" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OC_14_di" bpmnElement="Flow_OC_14"><di:waypoint x="865" y="350"/><di:waypoint x="1275" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OC_15_di" bpmnElement="Flow_OC_15"><di:waypoint x="1035" y="350"/><di:waypoint x="1275" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OC_16_di" bpmnElement="Flow_OC_16"><di:waypoint x="865" y="440"/><di:waypoint x="1275" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OC_17_di" bpmnElement="Flow_OC_17"><di:waypoint x="1035" y="520"/><di:waypoint x="1275" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OC_18_di" bpmnElement="Flow_OC_18"><di:waypoint x="1275" y="140"/><di:waypoint x="1425" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OC_19_di" bpmnElement="Flow_OC_19"><di:waypoint x="1425" y="140"/><di:waypoint x="1575" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OC_20_di" bpmnElement="Flow_OC_20"><di:waypoint x="1425" y="140"/><di:waypoint x="1525" y="205"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OC_21_di" bpmnElement="Flow_OC_21"><di:waypoint x="1575" y="140"/><di:waypoint x="1755" y="520"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_OC_22_di" bpmnElement="Flow_OC_22"><di:waypoint x="1755" y="520"/><di:waypoint x="1895" y="520"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Message_OC_Request_di" bpmnElement="Message_OC_Request"><di:waypoint x="160" y="680"/><di:waypoint x="145" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Message_OC_Notify_di" bpmnElement="Message_OC_Notify"><di:waypoint x="1755" y="520"/><di:waypoint x="160" y="680"/></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

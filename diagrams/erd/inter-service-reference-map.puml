@@ -1,0 +1,51 @@
+@startuml
+title Delivery Management System - Inter-service Reference Map
+left to right direction
+hide methods
+hide stereotypes
+skinparam shadowing false
+skinparam linetype ortho
+skinparam packageStyle rectangle
+skinparam class {
+  BackgroundColor #F8FAFC
+  BorderColor #334155
+  ArrowColor #475569
+  FontColor #0F172A
+}
+
+rectangle "Order Service\norders.id\nOrder" as R_ORDER #E0F2FE
+rectangle "Payment Service\npayments.order_id" as R_PAY #F3E8FF
+rectangle "Warehouse Service\npreparations.order_id" as R_PREP #FEF3C7
+rectangle "Delivery Service\ndeliveries.order_id" as R_DEL_ORDER #DCFCE7
+rectangle "Delivery Service\ndeliveries.current_assignment_id" as R_DEL_ASN #DCFCE7
+rectangle "Delivery Service\ndeliveries.id\nDelivery" as R_DEL #DCFCE7
+rectangle "Courier Service\ncourier_reservations.delivery_id" as R_RES_DEL #FFE4E6
+rectangle "Courier Service\ncouriers.current_commitment_reference" as R_CUR_COM #FFE4E6
+rectangle "Courier Service\ncouriers.id\nCourier" as R_CUR #FFE4E6
+rectangle "Assignment Service\nassignments.delivery_id" as R_ASN_DEL #EDE9FE
+rectangle "Assignment Service\nassignments.courier_id" as R_ASN_CUR #EDE9FE
+rectangle "Assignment Service\nassignments.id\nAssignment" as R_ASN #EDE9FE
+rectangle "Notification Adapter Service\nnotification_attempts.source_event_id" as R_NOT_EVT #F1F5F9
+rectangle "Producing service\noutbox_events.event_id\nKafka event identity" as R_EVT #F1F5F9
+rectangle "Consuming service\ninbox_events.event_id" as R_IN_EVT #F1F5F9
+
+R_PAY ..> R_ORDER : order_id -> Order\nKafka: OrderCreated / cancellation facts\nREST: Support query context
+R_PREP ..> R_ORDER : order_id -> Order\nKafka: PaymentAuthorized and Order events\nREST: explicit Order read when required
+R_DEL_ORDER ..> R_ORDER : order_id -> Order\nKafka: OrderPrepared / cancellation facts
+R_DEL_ASN ..> R_ASN : current_assignment_id -> Assignment\nKafka: assignment outcome events\nOpenAPI: assignmentId on Delivery commands
+R_RES_DEL ..> R_DEL : delivery_id -> Delivery\nKafka: CourierReservationRequested
+R_CUR_COM ..> R_ASN : current_commitment_reference -> Assignment\nKafka: assignment lifecycle events
+R_ASN_DEL ..> R_DEL : delivery_id -> Delivery\nKafka: DeliveryCreated\nREST: Delivery identifier in Assignment contract
+R_ASN_CUR ..> R_CUR : courier_id -> Courier\nKafka: availability/reservation events\nREST: authoritative candidate query
+R_NOT_EVT ..> R_EVT : source_event_id -> consumed event\nKafka: subscribed business facts
+R_IN_EVT ..> R_EVT : event_id -> producing outbox event\nKafka delivery and durable inbox deduplication
+
+legend bottom
+  All arrows are dashed: no cross-service foreign keys exist.
+  References may be eventually consistent.
+  Ownership remains with the target service or producing service.
+  Correlation ID, Request ID, and causation ID provide trace context;
+  they are not aggregate relationships and are intentionally excluded.
+  Map Adapter cache keys and provider references do not identify owned aggregates.
+endlegend
+@enduml

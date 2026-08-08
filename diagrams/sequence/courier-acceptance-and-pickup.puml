@@ -1,0 +1,92 @@
+@startuml
+title Courier acceptance and pickup
+autonumber
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+actor "Courier" as courieractor
+participant "Assignment Service" as assignment
+database "assignment_service\nidempotency_records,\nassignments, assignment_history" as assignmentdb
+database "assignment_service\noutbox_events" as assignmentout
+queue "Kafka" as kafka
+database "courier_service\ninbox_events" as courierin
+participant "Courier Service" as courier
+database "courier_service\ncouriers, courier_history" as courierdb
+database "delivery_service\ninbox_events" as deliveryin
+participant "Delivery Service" as delivery
+database "delivery_service\nidempotency_records,\ndeliveries, delivery_history" as deliverydb
+database "delivery_service\noutbox_events" as deliveryout
+database "order_service\ninbox_events" as orderin
+participant "Order Service" as order
+database "order_service\norders, order_history" as orderdb
+
+note over courieractor,order
+Purpose: authenticate the offered Courier, serialize Assignment acceptance,
+confirm pickup only from Delivery ACCEPTED, and synchronize owned statuses by events.
+No API Gateway is defined in OpenSpec, so ingress is shown directly.
+end note
+
+' OpenAPI: acceptAssignment, recordDeliveryPickup
+' Business Rule: BR-009, BR-012, BR-024, BR-026, BR-029, BR-031, BR-032
+' Table: assignment_service.assignments, courier_service.couriers, delivery_service.deliveries, order_service.orders
+' Event: AssignmentAccepted v1.0, DeliveryPickedUp v1.0
+
+courieractor -> assignment : acceptAssignment\nBearer token, Request/Correlation IDs,\nIdempotency-Key, If-Match: assignment-version
+assignment -> assignment : authenticate + authorize offered Courier
+assignment -> assignmentdb : begin local transaction
+assignment -> assignmentdb : check idempotency + version + OFFERED + expiry
+alt equivalent repeated acceptance
+  assignmentdb --> assignment : original accepted outcome
+  assignment --> courieractor : 200 OK\noriginal Assignment + ETag
+else stale If-Match
+  assignmentdb --> assignment : current version
+  assignment --> courieractor : 412 Precondition Failed\ncurrent ETag + Correlation ID
+else invalid actor, expired offer, or invalid transition
+  assignment -> assignmentdb : rollback; no History/outbox effect
+  assignment --> courieractor : 403 or 422\nstable error + Correlation ID
+else acceptance wins
+  assignment -> assignmentdb : OFFERED -> ACCEPTED; version +1\nappend Assignment History
+  assignment -> assignmentout : append AssignmentAccepted v1.0
+  assignment -> assignmentdb : store idempotent outcome; commit
+  assignment --> courieractor : 200 OK\nstatus ACCEPTED + ETag
+end
+assignmentout ->> kafka : AssignmentAccepted v1.0\nCorrelation ID + aggregate version
+
+par Courier commitment synchronization
+  kafka ->> courierin : AssignmentAccepted v1.0
+  courier -> courierin : deduplicate
+  courier -> courierdb : local transaction\nRESERVED -> BUSY; version +1; History
+  courier -> courierin : mark processed; commit
+else Delivery synchronization
+  kafka ->> deliveryin : AssignmentAccepted v1.0
+  delivery -> deliveryin : deduplicate
+  delivery -> deliverydb : local transaction\nASSIGNED -> ACCEPTED; version +1; History
+  delivery -> deliveryin : mark processed; commit
+end
+
+courieractor -> delivery : recordDeliveryPickup\nBearer token, Request/Correlation IDs,\nIdempotency-Key, If-Match: delivery-version
+delivery -> delivery : authenticate committed Courier
+delivery -> deliverydb : begin local transaction
+delivery -> deliverydb : check idempotency + version + status ACCEPTED
+alt repeated equivalent pickup
+  deliverydb --> delivery : original pickup outcome
+  delivery --> courieractor : 200 OK\noriginal Delivery + ETag
+else invalid status transition or wrong Courier
+  delivery -> deliverydb : rollback; no side effect
+  delivery --> courieractor : 403 or 422\nSTATUS_TRANSITION_FORBIDDEN where applicable
+else stale competing command
+  delivery -> deliverydb : rollback
+  delivery --> courieractor : 412 Precondition Failed\ncurrent ETag
+else valid pickup
+  delivery -> deliverydb : ACCEPTED -> PICKED_UP; evidence + version +1\nappend Delivery History
+  delivery -> deliveryout : append DeliveryPickedUp v1.0
+  delivery -> deliverydb : store outcome; commit
+  delivery --> courieractor : 200 OK\nstatus PICKED_UP + ETag
+  deliveryout ->> kafka : DeliveryPickedUp v1.0
+  kafka ->> orderin : DeliveryPickedUp v1.0
+  order -> orderin : deduplicate + version/state invariant
+  order -> orderdb : local transaction\nREADY_FOR_DELIVERY -> OUT_FOR_DELIVERY\nappend Order History; version +1
+  order -> orderin : mark processed; commit
+end
+@enduml

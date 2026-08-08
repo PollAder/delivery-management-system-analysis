@@ -1,0 +1,64 @@
+@baseUrl = http://localhost:8080
+@accessToken = synthetic-access-token
+@orderId = 7643317e-0d58-4a4f-8b2e-77dce68c1031
+@correlationId = 62db2067-bb2c-4f20-a8e4-cbf30e77939e
+
+### Validation failure — expect 400 because pageSize violates the contract (listOrders)
+GET {{baseUrl}}/v1/orders?pageSize=0
+Authorization: Bearer {{accessToken}}
+X-Request-ID: 0ef40535-b5c2-4dc2-a128-639af28d29dd
+X-Correlation-ID: {{correlationId}}
+
+### Unauthorized — expect 401 (getOrder)
+GET {{baseUrl}}/v1/orders/{{orderId}}
+X-Request-ID: 5ce31540-16fa-4e5a-8a52-60abc9989bb2
+X-Correlation-ID: {{correlationId}}
+
+### Forbidden — expect 403 when token lacks orders:cancel (requestOrderCancellation)
+POST {{baseUrl}}/v1/orders/{{orderId}}/cancellations
+Authorization: Bearer {{accessToken}}
+X-Request-ID: 73cb67df-0aa3-4536-a4c8-35b9d84c7c97
+X-Correlation-ID: {{correlationId}}
+Idempotency-Key: forbidden-cancel-20260808-01
+If-Match: "3"
+Content-Type: application/json
+
+{"reasonCategory":"CUSTOMER_REQUEST"}
+
+### Not found — expect 404 (getOrder)
+GET {{baseUrl}}/v1/orders/00000000-0000-4000-8000-000000000000
+Authorization: Bearer {{accessToken}}
+X-Request-ID: 4f765d42-060f-4786-b6d1-bdd7fa834071
+X-Correlation-ID: {{correlationId}}
+
+### Conflict — expect 409 for same idempotency key with different content (createOrder)
+POST {{baseUrl}}/v1/orders
+Authorization: Bearer {{accessToken}}
+X-Request-ID: 6115d699-30db-41ad-bb75-1e21168c3d6e
+X-Correlation-ID: {{correlationId}}
+Idempotency-Key: order-create-retry-20260808-01
+Content-Type: application/json
+
+{"customerId":"16ec3fd8-f70e-4592-a9ef-22106e5c4f4a","address":{"countryCode":"RU","region":"Moscow","city":"Moscow","streetLine1":"Different synthetic address","postalCode":"125009"},"orderItems":[{"externalProductReference":"SKU-74291","displayDescription":"Wireless keyboard","quantity":1}],"fulfillmentAmount":{"amount":"6490.00","currency":"RUB"}}
+
+### Unprocessable entity — expect 422 because cancellation may violate current business state (requestOrderCancellation)
+POST {{baseUrl}}/v1/orders/{{orderId}}/cancellations
+Authorization: Bearer {{accessToken}}
+X-Request-ID: 7846a489-5c4f-433c-98de-197848a29f91
+X-Correlation-ID: {{correlationId}}
+Idempotency-Key: late-cancel-demo-20260808-01
+If-Match: "8"
+Content-Type: application/json
+
+{"reasonCategory":"CUSTOMER_REQUEST","explanation":"Example assumes pickup already committed"}
+
+### Rate-limit documentation — repeated listOrders traffic may receive contract-defined 429 and Retry-After
+GET {{baseUrl}}/v1/orders?pageSize=100
+Authorization: Bearer {{accessToken}}
+X-Request-ID: 1019375f-931b-40a0-823e-c039ae955c76
+X-Correlation-ID: {{correlationId}}
+
+### Server-error documentation
+# The same listOrders operation defines 500. This file does not attempt to trigger or prescribe server failure.
+# Map operations additionally define 502 and 504 for provider failure/timeout; no undocumented fault injection is used.
+

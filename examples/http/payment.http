@@ -1,0 +1,29 @@
+@baseUrl = http://localhost:8080
+@accessToken = synthetic-access-token
+@paymentId = a6ea87a4-ff81-4c5f-973f-c88bd054e210
+@orderId = 7643317e-0d58-4a4f-8b2e-77dce68c1031
+@correlationId = 62db2067-bb2c-4f20-a8e4-cbf30e77939e
+
+### List PENDING Payments for an Order — expect 200 (listPayments)
+GET {{baseUrl}}/v1/payments?pageSize=20&status=PENDING&orderId={{orderId}}&sort=updatedAt
+Authorization: Bearer {{accessToken}}
+X-Request-ID: 25ce3560-dc6b-46fd-b82f-08ae9c678fdf
+X-Correlation-ID: {{correlationId}}
+
+### Retrieve Payment — expect 200 (getPayment)
+GET {{baseUrl}}/v1/payments/{{paymentId}}
+Authorization: Bearer {{accessToken}}
+X-Request-ID: 9b2e8378-a1b9-436a-8926-bd37448684ef
+X-Correlation-ID: {{correlationId}}
+
+### Reconcile ambiguous Payment — expect 202 (reconcilePayment)
+POST {{baseUrl}}/v1/payments/{{paymentId}}/reconciliation-attempts
+Authorization: Bearer {{accessToken}}
+X-Request-ID: dd544dec-a15c-49ba-ae78-8dcb53d86e6e
+X-Correlation-ID: {{correlationId}}
+Idempotency-Key: payment-reconcile-demo-20260808-01
+If-Match: "2"
+Content-Type: application/json
+
+{"reasonCategory":"AMBIGUOUS_PROVIDER_RESULT","explanation":"Authorization call timed out after provider receipt"}
+

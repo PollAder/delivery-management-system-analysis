@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_ExceptionHandling" targetNamespace="https://example.invalid/dms/bpmn/ExceptionHandling" exporter="Codex" exporterVersion="1.0">
+  <bpmn:collaboration id="Collaboration_ExceptionHandling">
+    <bpmn:participant id="Participant_ExceptionHandling" name="Delivery Management System" processRef="Process_ExceptionHandling"/>
+    <bpmn:participant id="Participant_Operations" name="Support or Operations"/>
+    <bpmn:messageFlow id="Message_EH_Escalate" name="Operational escalation with Correlation ID" sourceRef="Task_DeadLetter" targetRef="Participant_Operations"/>
+    <bpmn:messageFlow id="Message_EH_Action" name="Authorized recovery decision" sourceRef="Participant_Operations" targetRef="Task_Investigate"/>
+  </bpmn:collaboration>
+  <bpmn:process id="Process_ExceptionHandling" name="Operational exception handling" isExecutable="false">
+    <bpmn:documentation>BP-004. Business-level automatic recovery, authorized operational intervention, and business failure resolution.</bpmn:documentation>
+    <bpmn:laneSet id="LaneSet_ExceptionHandling">
+      <bpmn:lane id="Lane_ExceptionDetection" name="Owning service">
+        <bpmn:flowNodeRef>Start_Exception</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Classify</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_Retryable</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_AutoRetry</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_Recovered</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_DetectDuplicate</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_Duplicate</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_DeadLetter</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_ExceptionOperations" name="Support or Operations">
+        <bpmn:flowNodeRef>Task_Investigate</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_Replay</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Replay</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_EscalateBusiness</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_ExceptionOutcome" name="Business owner">
+        <bpmn:flowNodeRef>End_Recovered</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_Duplicate</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_BusinessFailure</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_Unresolved</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Start_Exception" name="Exception detected">
+      <bpmn:documentation>BP-004; Correlation ID where available.</bpmn:documentation>
+    </bpmn:startEvent>
+    <bpmn:businessRuleTask id="Task_Classify" name="Classify failure">
+      <bpmn:documentation>Retryable technical, non-retryable business/permanent, duplicate, or delayed processing.</bpmn:documentation>
+    </bpmn:businessRuleTask>
+    <bpmn:exclusiveGateway id="Gateway_Retryable" name="Is automatic recovery safe?" gatewayDirection="Diverging">
+      <bpmn:documentation>BR-009, BR-031, BR-034.</bpmn:documentation>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="Task_AutoRetry" name="Perform bounded recovery">
+      <bpmn:documentation>Bounded retry with idempotency and preserved identity.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="Gateway_Recovered" name="Did recovery succeed?" gatewayDirection="Diverging">
+      <bpmn:documentation>No duplicate business effect.</bpmn:documentation>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="Task_DetectDuplicate" name="Check duplicate outcome">
+      <bpmn:documentation>BR-009, BR-031.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="Gateway_Duplicate" name="Was it already processed?" gatewayDirection="Diverging">
+      <bpmn:documentation>Compare stable identity and content.</bpmn:documentation>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="Task_DeadLetter" name="Record dead-letter outcome">
+      <bpmn:documentation>Permanent or exhausted event failure; abstract technical recovery.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="Task_Investigate" name="Investigate exception">
+      <bpmn:documentation>BP-004 authorized Support or Operations with History and telemetry.</bpmn:documentation>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="Gateway_Replay" name="Is controlled replay allowed?" gatewayDirection="Diverging">
+      <bpmn:documentation>Cause corrected, authorization and invariant checks.</bpmn:documentation>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="Task_Replay" name="Replay failed work">
+      <bpmn:documentation>Idempotent, bounded, audited replay.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="Task_EscalateBusiness" name="Resolve business failure">
+      <bpmn:documentation>Use only explicitly allowed recovery; BR-008, BR-018, BR-034, BR-036.</bpmn:documentation>
+    </bpmn:userTask>
+    <bpmn:endEvent id="End_Recovered" name="Process recovered">
+      <bpmn:documentation>Successful recovery.</bpmn:documentation>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="End_Duplicate" name="Duplicate safely ignored">
+      <bpmn:documentation>Original outcome preserved.</bpmn:documentation>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="End_BusinessFailure" name="Business failure recorded">
+      <bpmn:documentation>Canonical failed state and reason where defined.</bpmn:documentation>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="End_Unresolved" name="Exception remains unresolved">
+      <bpmn:documentation>Visible incident; no false completion.</bpmn:documentation>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_EH_1" sourceRef="Start_Exception" targetRef="Task_Classify"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_EH_2" sourceRef="Task_Classify" targetRef="Gateway_Retryable"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_EH_3" sourceRef="Gateway_Retryable" targetRef="Task_AutoRetry" name="Retryable">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">retryable</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_EH_4" sourceRef="Gateway_Retryable" targetRef="Task_DetectDuplicate" name="Duplicate or delayed">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">duplicate</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_EH_5" sourceRef="Gateway_Retryable" targetRef="Task_DeadLetter" name="Non-retryable">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">permanent</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_EH_6" sourceRef="Task_AutoRetry" targetRef="Gateway_Recovered"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_EH_7" sourceRef="Gateway_Recovered" targetRef="End_Recovered" name="Yes">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">recovered</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_EH_8" sourceRef="Gateway_Recovered" targetRef="Task_DeadLetter" name="No">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">exhausted</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_EH_9" sourceRef="Task_DetectDuplicate" targetRef="Gateway_Duplicate"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_EH_10" sourceRef="Gateway_Duplicate" targetRef="End_Duplicate" name="Yes">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">already processed</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_EH_11" sourceRef="Gateway_Duplicate" targetRef="Task_DeadLetter" name="No, conflicting">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">conflict</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_EH_12" sourceRef="Task_DeadLetter" targetRef="Task_Investigate"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_EH_13" sourceRef="Task_Investigate" targetRef="Gateway_Replay"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_EH_14" sourceRef="Gateway_Replay" targetRef="Task_Replay" name="Yes">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">authorized</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_EH_15" sourceRef="Gateway_Replay" targetRef="Task_EscalateBusiness" name="Business recovery">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">business decision</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_EH_16" sourceRef="Gateway_Replay" targetRef="End_Unresolved" name="No">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">not recoverable</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_EH_17" sourceRef="Task_Replay" targetRef="End_Recovered"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_EH_18" sourceRef="Task_EscalateBusiness" targetRef="End_BusinessFailure"></bpmn:sequenceFlow>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_ExceptionHandling">
+    <bpmndi:BPMNPlane id="BPMNPlane_ExceptionHandling" bpmnElement="Collaboration_ExceptionHandling">
+      <bpmndi:BPMNShape id="Participant_ExceptionHandling_di" bpmnElement="Participant_ExceptionHandling" isHorizontal="true"><dc:Bounds x="60" y="80" width="2200" height="420"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_ExceptionDetection_di" bpmnElement="Lane_ExceptionDetection" isHorizontal="true"><dc:Bounds x="90" y="80" width="2170" height="160"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_ExceptionOperations_di" bpmnElement="Lane_ExceptionOperations" isHorizontal="true"><dc:Bounds x="90" y="240" width="2170" height="150"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_ExceptionOutcome_di" bpmnElement="Lane_ExceptionOutcome" isHorizontal="true"><dc:Bounds x="90" y="390" width="2170" height="110"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_Operations_di" bpmnElement="Participant_Operations" isHorizontal="true"><dc:Bounds x="60" y="540" width="2200" height="80"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Start_Exception_di" bpmnElement="Start_Exception"><dc:Bounds x="120" y="105" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Classify_di" bpmnElement="Task_Classify"><dc:Bounds x="230" y="105" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Retryable_di" bpmnElement="Gateway_Retryable" isMarkerVisible="true"><dc:Bounds x="400" y="115" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_AutoRetry_di" bpmnElement="Task_AutoRetry"><dc:Bounds x="520" y="105" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Recovered_di" bpmnElement="Gateway_Recovered" isMarkerVisible="true"><dc:Bounds x="680" y="115" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_DetectDuplicate_di" bpmnElement="Task_DetectDuplicate"><dc:Bounds x="520" y="200" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Duplicate_di" bpmnElement="Gateway_Duplicate" isMarkerVisible="true"><dc:Bounds x="680" y="210" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_DeadLetter_di" bpmnElement="Task_DeadLetter"><dc:Bounds x="830" y="200" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Investigate_di" bpmnElement="Task_Investigate"><dc:Bounds x="1000" y="265" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Replay_di" bpmnElement="Gateway_Replay" isMarkerVisible="true"><dc:Bounds x="1170" y="275" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Replay_di" bpmnElement="Task_Replay"><dc:Bounds x="1310" y="245" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_EscalateBusiness_di" bpmnElement="Task_EscalateBusiness"><dc:Bounds x="1310" y="325" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Recovered_di" bpmnElement="End_Recovered"><dc:Bounds x="1510" y="335" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Duplicate_di" bpmnElement="End_Duplicate"><dc:Bounds x="850" y="365" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_BusinessFailure_di" bpmnElement="End_BusinessFailure"><dc:Bounds x="1680" y="335" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Unresolved_di" bpmnElement="End_Unresolved"><dc:Bounds x="1510" y="395" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_EH_1_di" bpmnElement="Flow_EH_1"><di:waypoint x="145" y="130"/><di:waypoint x="295" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_EH_2_di" bpmnElement="Flow_EH_2"><di:waypoint x="295" y="140"/><di:waypoint x="425" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_EH_3_di" bpmnElement="Flow_EH_3"><di:waypoint x="425" y="140"/><di:waypoint x="585" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_EH_4_di" bpmnElement="Flow_EH_4"><di:waypoint x="425" y="140"/><di:waypoint x="585" y="235"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_EH_5_di" bpmnElement="Flow_EH_5"><di:waypoint x="425" y="140"/><di:waypoint x="895" y="235"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_EH_6_di" bpmnElement="Flow_EH_6"><di:waypoint x="585" y="140"/><di:waypoint x="705" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_EH_7_di" bpmnElement="Flow_EH_7"><di:waypoint x="705" y="140"/><di:waypoint x="1535" y="360"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_EH_8_di" bpmnElement="Flow_EH_8"><di:waypoint x="705" y="140"/><di:waypoint x="895" y="235"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_EH_9_di" bpmnElement="Flow_EH_9"><di:waypoint x="585" y="235"/><di:waypoint x="705" y="235"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_EH_10_di" bpmnElement="Flow_EH_10"><di:waypoint x="705" y="235"/><di:waypoint x="875" y="390"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_EH_11_di" bpmnElement="Flow_EH_11"><di:waypoint x="705" y="235"/><di:waypoint x="895" y="235"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_EH_12_di" bpmnElement="Flow_EH_12"><di:waypoint x="895" y="235"/><di:waypoint x="1065" y="300"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_EH_13_di" bpmnElement="Flow_EH_13"><di:waypoint x="1065" y="300"/><di:waypoint x="1195" y="300"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_EH_14_di" bpmnElement="Flow_EH_14"><di:waypoint x="1195" y="300"/><di:waypoint x="1375" y="280"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_EH_15_di" bpmnElement="Flow_EH_15"><di:waypoint x="1195" y="300"/><di:waypoint x="1375" y="360"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_EH_16_di" bpmnElement="Flow_EH_16"><di:waypoint x="1195" y="300"/><di:waypoint x="1535" y="420"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_EH_17_di" bpmnElement="Flow_EH_17"><di:waypoint x="1375" y="280"/><di:waypoint x="1535" y="360"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_EH_18_di" bpmnElement="Flow_EH_18"><di:waypoint x="1375" y="360"/><di:waypoint x="1705" y="360"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Message_EH_Escalate_di" bpmnElement="Message_EH_Escalate"><di:waypoint x="895" y="235"/><di:waypoint x="160" y="580"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Message_EH_Action_di" bpmnElement="Message_EH_Action"><di:waypoint x="160" y="580"/><di:waypoint x="1065" y="300"/></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

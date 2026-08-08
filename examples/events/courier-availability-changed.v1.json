@@ -1,0 +1,23 @@
+{
+  "eventId": "00000000-0000-4000-8000-000000000021",
+  "eventType": "CourierAvailabilityChanged",
+  "eventVersion": "1.0",
+  "occurredAt": "2026-07-20T13:03:00Z",
+  "producer": "Courier Service",
+  "correlationId": "aaaaaaaa-0000-4000-8000-000000000001",
+  "causationId": "10000000-0000-4000-8000-000000000021",
+  "traceId": "00000000000000000000000000000015",
+  "aggregateType": "Courier",
+  "aggregateId": "55555555-5555-4555-8555-555555555555",
+  "partitionKey": "55555555-5555-4555-8555-555555555555",
+  "payload": {
+    "courierId": "55555555-5555-4555-8555-555555555555",
+    "status": "AVAILABLE"
+  },
+  "metadata": {
+    "aggregateVersion": 3,
+    "dataClassification": "INTERNAL",
+    "replayed": false
+  }
+}
+

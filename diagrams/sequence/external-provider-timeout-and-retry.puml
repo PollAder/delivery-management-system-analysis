@@ -1,0 +1,76 @@
+@startuml
+title Map Provider timeout, bounded retry, and recovery
+autonumber
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+actor "Authorized caller" as caller
+participant "Map Adapter Service" as map
+database "map_adapter_service\nidempotency_records, map_lookups" as mapdb
+participant "Circuit breaker" as breaker
+participant "Map Provider" as provider <<external>>
+database "map_adapter_service\noutbox_events" as outbox
+queue "Kafka" as kafka
+
+note over caller,kafka
+Purpose: isolate a defined external provider with explicit deadlines, bounded
+backoff, circuit breaking, trace propagation, durable audit evidence, and safe recovery.
+No distance or coordinates are fabricated.
+end note
+
+' OpenAPI: geocodeAddress
+' Business Rule: BR-009, BR-018, BR-030, BR-034
+' Table: map_adapter_service.idempotency_records, map_adapter_service.map_lookups, map_adapter_service.outbox_events
+' Event: MapLookupFailed v1.0
+
+caller -> map : geocodeAddress\nBearer/workload token, Request/Correlation IDs,\nIdempotency-Key, trace context
+map -> mapdb : validate idempotency key + request_hash\ncheck safe unexpired cache
+alt equivalent completed request or fresh cache hit
+  mapdb --> map : recorded/fresh provider-derived result\nwith source + observed_at
+  map --> caller : 200 OK\nCorrelation ID
+else mismatched idempotency payload
+  map --> caller : 409 Conflict\nstable error + Correlation ID
+else cache miss
+  map -> breaker : permit request?
+  alt circuit open
+    breaker --> map : reject immediately
+    map -> mapdb : record failed lookup/audit evidence\nfailure_code, retryable, Correlation/Request IDs
+    map --> caller : 503 Service Unavailable\nretryable + safe retry guidance
+  else circuit permits call
+    loop bounded attempts within request budget
+      map -> provider : geocode request\nstrict timeout + Correlation/trace where supported
+      alt timeout or transient provider failure
+        provider --> map : timeout / 429 / temporary failure
+        map -> breaker : record transient failure
+        map -> map : exponential backoff + jitter\nbounded by end-to-end deadline
+      else definitive valid result
+        provider --> map : validated candidates + provider metadata
+        map -> breaker : record success
+        map -> mapdb : local transaction\npersist safe result, source, observed_at, expires_at\nstore idempotent outcome
+        map --> caller : 200 OK\nvalidated geocoding result
+      else non-retryable invalid/ambiguous Address
+        provider --> map : definitive invalid/ambiguous result
+        map -> mapdb : record failure evidence; retryable=false
+        map --> caller : 422 Business Validation\nno fabricated coordinates
+      end
+    end
+    opt retry budget exhausted
+      map -> mapdb : local transaction\nrecord terminal attempt evidence and retryable classification
+      map -> outbox : append MapLookupFailed v1.0 when operationally material
+      map -> mapdb : commit
+      outbox ->> kafka : MapLookupFailed v1.0\nCorrelation ID + sanitized failure
+      map --> caller : 503/504\nretryable per classified outcome
+    end
+  end
+end
+
+opt later recovery after circuit half-open and provider health returns
+  caller -> map : geocodeAddress\nsame logical request under safe idempotency rules
+  map -> breaker : half-open probe permitted
+  map -> provider : geocode with deadline
+  provider --> map : valid result
+  map -> mapdb : persist recovered result and audit trail
+  map --> caller : 200 OK
+end
+@enduml

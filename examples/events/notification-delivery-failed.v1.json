@@ -1,0 +1,25 @@
+{
+  "eventId": "00000000-0000-4000-8000-000000000031",
+  "eventType": "NotificationDeliveryFailed",
+  "eventVersion": "1.0",
+  "occurredAt": "2026-07-20T14:33:00Z",
+  "producer": "Notification Adapter Service",
+  "correlationId": "cccccccc-0000-4000-8000-000000000003",
+  "causationId": "10000000-0000-4000-8000-000000000031",
+  "traceId": "0000000000000000000000000000001f",
+  "aggregateType": "NotificationAttempt",
+  "aggregateId": "88888888-8888-4888-8888-888888888888",
+  "partitionKey": "88888888-8888-4888-8888-888888888888",
+  "payload": {
+    "notificationAttemptId": "88888888-8888-4888-8888-888888888888",
+    "sourceEventId": "99999999-9999-4999-8999-999999999999",
+    "failureCode": "PROVIDER_UNAVAILABLE",
+    "retryable": true
+  },
+  "metadata": {
+    "aggregateVersion": 4,
+    "dataClassification": "INTERNAL",
+    "replayed": false
+  }
+}
+

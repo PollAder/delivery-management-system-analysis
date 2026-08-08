@@ -1,0 +1,2823 @@
+asyncapi: 3.0.0
+info:
+  title: Delivery Management System Kafka Events
+  version: 1.0.0
+  description: >
+    AsyncAPI contract for the canonical Kafka events owned and consumed by the
+    OpenSpec-defined services. OpenSpec remains the single source of truth.
+defaultContentType: application/json
+x-delivery-guarantees:
+  model: at-least-once
+  consumerIdempotency: Deduplicate by eventId and enforce aggregate version and current-state invariants before one business effect.
+  duplicateHandling: A duplicate returns the previously recorded consumer outcome and never creates a second business effect.
+  ordering: Order is guaranteed only within one aggregateId partition; consumers do not assume global ordering.
+  partitionStrategy: aggregateId is copied to partitionKey and used as the Kafka message key.
+  retryPolicy: Retry only transient consumer failures with bounded exponential backoff and jitter through the context retry topic.
+  poisonMessageHandling: Validation, incompatible schema, impossible ownership, and permanent failures bypass blind retry and enter controlled dead-letter handling.
+  replay: Replay is authorized, audited, rate-bounded, idempotent, and reconciles any possible external side effect.
+  retention: Exact duration is deployment-specific and must cover maximum outage, investigation, replay, and approved privacy constraints.
+  compatibility: Additive compatible changes remain on version 1; breaking changes require a new major topic and migration window.
+x-security-and-privacy:
+  authentication: Environment-specific Kafka workload identity with mutual authentication or an equivalently approved mechanism.
+  producerAuthorization: A producer may write only to topics for facts owned by its service.
+  consumerAuthorization: A consumer may read only required topics and its owned consumer groups.
+  encryptionInTransit: Required for every Kafka connection.
+  sensitiveFields: Secrets and unnecessary PII are forbidden in messages, retry records, dead-letter metadata, and logs.
+  auditability: Topic administration, replay, dead-letter handling, and privileged access are audited with Correlation ID context.
+  dataMinimization: Payloads contain only facts required by explicitly documented consumers.
+servers:
+  kafka:
+    host: kafka.example.invalid:9093
+    protocol: kafka-secure
+    description: Deployment-specific Kafka bootstrap endpoint; the reserved host is non-operational.
+    security:
+      - $ref: '#/components/securitySchemes/workloadIdentity'
+    bindings:
+      kafka:
+        bindingVersion: '0.5.0'
+channels:
+  orderManagementEvents:
+    address: dms.order-management.order-events.v1
+    title: Order Service events
+    description: >
+      Canonical events owned by Order Service. Delivery is at least once;
+      aggregateId is the partition key. Retry topic: dms.order-management.order-events.retry.v1.
+      Dead-letter topic: dms.order-management.order-events.dead-letter.v1.
+    messages:
+      OrderCreated:
+        $ref: '#/components/messages/OrderCreated'
+      OrderCancellationRequested:
+        $ref: '#/components/messages/OrderCancellationRequested'
+      OrderCancelled:
+        $ref: '#/components/messages/OrderCancelled'
+      OrderCompleted:
+        $ref: '#/components/messages/OrderCompleted'
+    bindings:
+      kafka:
+        bindingVersion: '0.5.0'
+    x-owning-service: Order Service
+    x-retry-topic: dms.order-management.order-events.retry.v1
+    x-dead-letter-topic: dms.order-management.order-events.dead-letter.v1
+  paymentManagementEvents:
+    address: dms.payment-management.payment-events.v1
+    title: Payment Service events
+    description: >
+      Canonical events owned by Payment Service. Delivery is at least once;
+      aggregateId is the partition key. Retry topic: dms.payment-management.payment-events.retry.v1.
+      Dead-letter topic: dms.payment-management.payment-events.dead-letter.v1.
+    messages:
+      PaymentAuthorizationPending:
+        $ref: '#/components/messages/PaymentAuthorizationPending'
+      PaymentAuthorized:
+        $ref: '#/components/messages/PaymentAuthorized'
+      PaymentAuthorizationFailed:
+        $ref: '#/components/messages/PaymentAuthorizationFailed'
+      PaymentAuthorizationVoidPending:
+        $ref: '#/components/messages/PaymentAuthorizationVoidPending'
+      PaymentAuthorizationVoided:
+        $ref: '#/components/messages/PaymentAuthorizationVoided'
+    bindings:
+      kafka:
+        bindingVersion: '0.5.0'
+    x-owning-service: Payment Service
+    x-retry-topic: dms.payment-management.payment-events.retry.v1
+    x-dead-letter-topic: dms.payment-management.payment-events.dead-letter.v1
+  warehouseManagementEvents:
+    address: dms.warehouse-management.warehouse-events.v1
+    title: Warehouse Service events
+    description: >
+      Canonical events owned by Warehouse Service. Delivery is at least once;
+      aggregateId is the partition key. Retry topic: dms.warehouse-management.warehouse-events.retry.v1.
+      Dead-letter topic: dms.warehouse-management.warehouse-events.dead-letter.v1.
+    messages:
+      OrderPreparationStarted:
+        $ref: '#/components/messages/OrderPreparationStarted'
+      OrderPrepared:
+        $ref: '#/components/messages/OrderPrepared'
+      WarehousePreparationFailed:
+        $ref: '#/components/messages/WarehousePreparationFailed'
+      WarehousePreparationCancelled:
+        $ref: '#/components/messages/WarehousePreparationCancelled'
+    bindings:
+      kafka:
+        bindingVersion: '0.5.0'
+    x-owning-service: Warehouse Service
+    x-retry-topic: dms.warehouse-management.warehouse-events.retry.v1
+    x-dead-letter-topic: dms.warehouse-management.warehouse-events.dead-letter.v1
+  deliveryManagementEvents:
+    address: dms.delivery-management.delivery-events.v1
+    title: Delivery Service events
+    description: >
+      Canonical events owned by Delivery Service. Delivery is at least once;
+      aggregateId is the partition key. Retry topic: dms.delivery-management.delivery-events.retry.v1.
+      Dead-letter topic: dms.delivery-management.delivery-events.dead-letter.v1.
+    messages:
+      DeliveryCreated:
+        $ref: '#/components/messages/DeliveryCreated'
+      DeliveryPickedUp:
+        $ref: '#/components/messages/DeliveryPickedUp'
+      DeliveryDelivered:
+        $ref: '#/components/messages/DeliveryDelivered'
+      DeliveryConfirmed:
+        $ref: '#/components/messages/DeliveryConfirmed'
+      DeliveryCompleted:
+        $ref: '#/components/messages/DeliveryCompleted'
+      DeliveryFailed:
+        $ref: '#/components/messages/DeliveryFailed'
+      DeliveryCancelled:
+        $ref: '#/components/messages/DeliveryCancelled'
+    bindings:
+      kafka:
+        bindingVersion: '0.5.0'
+    x-owning-service: Delivery Service
+    x-retry-topic: dms.delivery-management.delivery-events.retry.v1
+    x-dead-letter-topic: dms.delivery-management.delivery-events.dead-letter.v1
+  courierManagementEvents:
+    address: dms.courier-management.courier-events.v1
+    title: Courier Service events
+    description: >
+      Canonical events owned by Courier Service. Delivery is at least once;
+      aggregateId is the partition key. Retry topic: dms.courier-management.courier-events.retry.v1.
+      Dead-letter topic: dms.courier-management.courier-events.dead-letter.v1.
+    messages:
+      CourierAvailabilityChanged:
+        $ref: '#/components/messages/CourierAvailabilityChanged'
+      CourierReserved:
+        $ref: '#/components/messages/CourierReserved'
+      CourierReservationRejected:
+        $ref: '#/components/messages/CourierReservationRejected'
+    bindings:
+      kafka:
+        bindingVersion: '0.5.0'
+    x-owning-service: Courier Service
+    x-retry-topic: dms.courier-management.courier-events.retry.v1
+    x-dead-letter-topic: dms.courier-management.courier-events.dead-letter.v1
+  assignmentManagementEvents:
+    address: dms.assignment-management.assignment-events.v1
+    title: Assignment Service events
+    description: >
+      Canonical events owned by Assignment Service. Delivery is at least once;
+      aggregateId is the partition key. Retry topic: dms.assignment-management.assignment-events.retry.v1.
+      Dead-letter topic: dms.assignment-management.assignment-events.dead-letter.v1.
+    messages:
+      CourierReservationRequested:
+        $ref: '#/components/messages/CourierReservationRequested'
+      CourierAssigned:
+        $ref: '#/components/messages/CourierAssigned'
+      AssignmentAccepted:
+        $ref: '#/components/messages/AssignmentAccepted'
+      AssignmentDeclined:
+        $ref: '#/components/messages/AssignmentDeclined'
+      AssignmentExpired:
+        $ref: '#/components/messages/AssignmentExpired'
+      AssignmentFailed:
+        $ref: '#/components/messages/AssignmentFailed'
+      AssignmentCancelled:
+        $ref: '#/components/messages/AssignmentCancelled'
+    bindings:
+      kafka:
+        bindingVersion: '0.5.0'
+    x-owning-service: Assignment Service
+    x-retry-topic: dms.assignment-management.assignment-events.retry.v1
+    x-dead-letter-topic: dms.assignment-management.assignment-events.dead-letter.v1
+  notificationIntegrationEvents:
+    address: dms.notification-integration.notification-events.v1
+    title: Notification Adapter Service events
+    description: >
+      Canonical events owned by Notification Adapter Service. Delivery is at least once;
+      aggregateId is the partition key. Retry topic: dms.notification-integration.notification-events.retry.v1.
+      Dead-letter topic: dms.notification-integration.notification-events.dead-letter.v1.
+    messages:
+      NotificationDeliveryFailed:
+        $ref: '#/components/messages/NotificationDeliveryFailed'
+    bindings:
+      kafka:
+        bindingVersion: '0.5.0'
+    x-owning-service: Notification Adapter Service
+    x-retry-topic: dms.notification-integration.notification-events.retry.v1
+    x-dead-letter-topic: dms.notification-integration.notification-events.dead-letter.v1
+  mapIntegrationEvents:
+    address: dms.map-integration.map-events.v1
+    title: Map Adapter Service events
+    description: >
+      Canonical events owned by Map Adapter Service. Delivery is at least once;
+      aggregateId is the partition key. Retry topic: dms.map-integration.map-events.retry.v1.
+      Dead-letter topic: dms.map-integration.map-events.dead-letter.v1.
+    messages:
+      MapLookupFailed:
+        $ref: '#/components/messages/MapLookupFailed'
+    bindings:
+      kafka:
+        bindingVersion: '0.5.0'
+    x-owning-service: Map Adapter Service
+    x-retry-topic: dms.map-integration.map-events.retry.v1
+    x-dead-letter-topic: dms.map-integration.map-events.dead-letter.v1
+operations:
+  orderPublishesOrderManagementEvents:
+    action: send
+    channel:
+      $ref: '#/channels/orderManagementEvents'
+    summary: Order Service publishes owned order-management events.
+    description: >
+      Publishes only facts durably recorded by Order Service; consumers must not
+      reinterpret or mutate the producer's canonical event meaning.
+    messages:
+      - $ref: '#/channels/orderManagementEvents/messages/OrderCreated'
+      - $ref: '#/channels/orderManagementEvents/messages/OrderCancellationRequested'
+      - $ref: '#/channels/orderManagementEvents/messages/OrderCancelled'
+      - $ref: '#/channels/orderManagementEvents/messages/OrderCompleted'
+    x-owning-service: Order Service
+    x-producing-service: Order Service
+  paymentConsumesOrderManagementEvents:
+    action: receive
+    channel:
+      $ref: '#/channels/orderManagementEvents'
+    summary: Payment Service consumes required order-management events.
+    description: >
+      Processes these facts idempotently under the owning service's current
+      state and never changes their producer-owned meaning.
+    messages:
+      - $ref: '#/channels/orderManagementEvents/messages/OrderCreated'
+      - $ref: '#/channels/orderManagementEvents/messages/OrderCancellationRequested'
+    x-consuming-service: Payment Service
+    x-producing-service: Order Service
+  warehouseConsumesOrderManagementEvents:
+    action: receive
+    channel:
+      $ref: '#/channels/orderManagementEvents'
+    summary: Warehouse Service consumes required order-management events.
+    description: >
+      Processes these facts idempotently under the owning service's current
+      state and never changes their producer-owned meaning.
+    messages:
+      - $ref: '#/channels/orderManagementEvents/messages/OrderCancellationRequested'
+    x-consuming-service: Warehouse Service
+    x-producing-service: Order Service
+  deliveryConsumesOrderManagementEvents:
+    action: receive
+    channel:
+      $ref: '#/channels/orderManagementEvents'
+    summary: Delivery Service consumes required order-management events.
+    description: >
+      Processes these facts idempotently under the owning service's current
+      state and never changes their producer-owned meaning.
+    messages:
+      - $ref: '#/channels/orderManagementEvents/messages/OrderCancellationRequested'
+    x-consuming-service: Delivery Service
+    x-producing-service: Order Service
+  assignmentConsumesOrderManagementEvents:
+    action: receive
+    channel:
+      $ref: '#/channels/orderManagementEvents'
+    summary: Assignment Service consumes required order-management events.
+    description: >
+      Processes these facts idempotently under the owning service's current
+      state and never changes their producer-owned meaning.
+    messages:
+      - $ref: '#/channels/orderManagementEvents/messages/OrderCancellationRequested'
+    x-consuming-service: Assignment Service
+    x-producing-service: Order Service
+  notificationConsumesOrderManagementEvents:
+    action: receive
+    channel:
+      $ref: '#/channels/orderManagementEvents'
+    summary: Notification Adapter Service consumes required order-management events.
+    description: >
+      Processes these facts idempotently under the owning service's current
+      state and never changes their producer-owned meaning.
+    messages:
+      - $ref: '#/channels/orderManagementEvents/messages/OrderCancelled'
+      - $ref: '#/channels/orderManagementEvents/messages/OrderCompleted'
+    x-consuming-service: Notification Adapter Service
+    x-producing-service: Order Service
+  paymentPublishesPaymentManagementEvents:
+    action: send
+    channel:
+      $ref: '#/channels/paymentManagementEvents'
+    summary: Payment Service publishes owned payment-management events.
+    description: >
+      Publishes only facts durably recorded by Payment Service; consumers must not
+      reinterpret or mutate the producer's canonical event meaning.
+    messages:
+      - $ref: '#/channels/paymentManagementEvents/messages/PaymentAuthorizationPending'
+      - $ref: '#/channels/paymentManagementEvents/messages/PaymentAuthorized'
+      - $ref: '#/channels/paymentManagementEvents/messages/PaymentAuthorizationFailed'
+      - $ref: '#/channels/paymentManagementEvents/messages/PaymentAuthorizationVoidPending'
+      - $ref: '#/channels/paymentManagementEvents/messages/PaymentAuthorizationVoided'
+    x-owning-service: Payment Service
+    x-producing-service: Payment Service
+  orderConsumesPaymentManagementEvents:
+    action: receive
+    channel:
+      $ref: '#/channels/paymentManagementEvents'
+    summary: Order Service consumes required payment-management events.
+    description: >
+      Processes these facts idempotently under the owning service's current
+      state and never changes their producer-owned meaning.
+    messages:
+      - $ref: '#/channels/paymentManagementEvents/messages/PaymentAuthorized'
+      - $ref: '#/channels/paymentManagementEvents/messages/PaymentAuthorizationFailed'
+      - $ref: '#/channels/paymentManagementEvents/messages/PaymentAuthorizationVoided'
+    x-consuming-service: Order Service
+    x-producing-service: Payment Service
+  warehouseConsumesPaymentManagementEvents:
+    action: receive
+    channel:
+      $ref: '#/channels/paymentManagementEvents'
+    summary: Warehouse Service consumes required payment-management events.
+    description: >
+      Processes these facts idempotently under the owning service's current
+      state and never changes their producer-owned meaning.
+    messages:
+      - $ref: '#/channels/paymentManagementEvents/messages/PaymentAuthorized'
+    x-consuming-service: Warehouse Service
+    x-producing-service: Payment Service
+  notificationConsumesPaymentManagementEvents:
+    action: receive
+    channel:
+      $ref: '#/channels/paymentManagementEvents'
+    summary: Notification Adapter Service consumes required payment-management events.
+    description: >
+      Processes these facts idempotently under the owning service's current
+      state and never changes their producer-owned meaning.
+    messages:
+      - $ref: '#/channels/paymentManagementEvents/messages/PaymentAuthorizationFailed'
+    x-consuming-service: Notification Adapter Service
+    x-producing-service: Payment Service
+  warehousePublishesWarehouseManagementEvents:
+    action: send
+    channel:
+      $ref: '#/channels/warehouseManagementEvents'
+    summary: Warehouse Service publishes owned warehouse-management events.
+    description: >
+      Publishes only facts durably recorded by Warehouse Service; consumers must not
+      reinterpret or mutate the producer's canonical event meaning.
+    messages:
+      - $ref: '#/channels/warehouseManagementEvents/messages/OrderPreparationStarted'
+      - $ref: '#/channels/warehouseManagementEvents/messages/OrderPrepared'
+      - $ref: '#/channels/warehouseManagementEvents/messages/WarehousePreparationFailed'
+      - $ref: '#/channels/warehouseManagementEvents/messages/WarehousePreparationCancelled'
+    x-owning-service: Warehouse Service
+    x-producing-service: Warehouse Service
+  orderConsumesWarehouseManagementEvents:
+    action: receive
+    channel:
+      $ref: '#/channels/warehouseManagementEvents'
+    summary: Order Service consumes required warehouse-management events.
+    description: >
+      Processes these facts idempotently under the owning service's current
+      state and never changes their producer-owned meaning.
+    messages:
+      - $ref: '#/channels/warehouseManagementEvents/messages/OrderPreparationStarted'
+      - $ref: '#/channels/warehouseManagementEvents/messages/OrderPrepared'
+      - $ref: '#/channels/warehouseManagementEvents/messages/WarehousePreparationFailed'
+      - $ref: '#/channels/warehouseManagementEvents/messages/WarehousePreparationCancelled'
+    x-consuming-service: Order Service
+    x-producing-service: Warehouse Service
+  deliveryConsumesWarehouseManagementEvents:
+    action: receive
+    channel:
+      $ref: '#/channels/warehouseManagementEvents'
+    summary: Delivery Service consumes required warehouse-management events.
+    description: >
+      Processes these facts idempotently under the owning service's current
+      state and never changes their producer-owned meaning.
+    messages:
+      - $ref: '#/channels/warehouseManagementEvents/messages/OrderPrepared'
+    x-consuming-service: Delivery Service
+    x-producing-service: Warehouse Service
+  notificationConsumesWarehouseManagementEvents:
+    action: receive
+    channel:
+      $ref: '#/channels/warehouseManagementEvents'
+    summary: Notification Adapter Service consumes required warehouse-management events.
+    description: >
+      Processes these facts idempotently under the owning service's current
+      state and never changes their producer-owned meaning.
+    messages:
+      - $ref: '#/channels/warehouseManagementEvents/messages/OrderPrepared'
+    x-consuming-service: Notification Adapter Service
+    x-producing-service: Warehouse Service
+  deliveryPublishesDeliveryManagementEvents:
+    action: send
+    channel:
+      $ref: '#/channels/deliveryManagementEvents'
+    summary: Delivery Service publishes owned delivery-management events.
+    description: >
+      Publishes only facts durably recorded by Delivery Service; consumers must not
+      reinterpret or mutate the producer's canonical event meaning.
+    messages:
+      - $ref: '#/channels/deliveryManagementEvents/messages/DeliveryCreated'
+      - $ref: '#/channels/deliveryManagementEvents/messages/DeliveryPickedUp'
+      - $ref: '#/channels/deliveryManagementEvents/messages/DeliveryDelivered'
+      - $ref: '#/channels/deliveryManagementEvents/messages/DeliveryConfirmed'
+      - $ref: '#/channels/deliveryManagementEvents/messages/DeliveryCompleted'
+      - $ref: '#/channels/deliveryManagementEvents/messages/DeliveryFailed'
+      - $ref: '#/channels/deliveryManagementEvents/messages/DeliveryCancelled'
+    x-owning-service: Delivery Service
+    x-producing-service: Delivery Service
+  assignmentConsumesDeliveryManagementEvents:
+    action: receive
+    channel:
+      $ref: '#/channels/deliveryManagementEvents'
+    summary: Assignment Service consumes required delivery-management events.
+    description: >
+      Processes these facts idempotently under the owning service's current
+      state and never changes their producer-owned meaning.
+    messages:
+      - $ref: '#/channels/deliveryManagementEvents/messages/DeliveryCreated'
+    x-consuming-service: Assignment Service
+    x-producing-service: Delivery Service
+  orderConsumesDeliveryManagementEvents:
+    action: receive
+    channel:
+      $ref: '#/channels/deliveryManagementEvents'
+    summary: Order Service consumes required delivery-management events.
+    description: >
+      Processes these facts idempotently under the owning service's current
+      state and never changes their producer-owned meaning.
+    messages:
+      - $ref: '#/channels/deliveryManagementEvents/messages/DeliveryPickedUp'
+      - $ref: '#/channels/deliveryManagementEvents/messages/DeliveryDelivered'
+      - $ref: '#/channels/deliveryManagementEvents/messages/DeliveryCompleted'
+      - $ref: '#/channels/deliveryManagementEvents/messages/DeliveryFailed'
+      - $ref: '#/channels/deliveryManagementEvents/messages/DeliveryCancelled'
+    x-consuming-service: Order Service
+    x-producing-service: Delivery Service
+  notificationConsumesDeliveryManagementEvents:
+    action: receive
+    channel:
+      $ref: '#/channels/deliveryManagementEvents'
+    summary: Notification Adapter Service consumes required delivery-management events.
+    description: >
+      Processes these facts idempotently under the owning service's current
+      state and never changes their producer-owned meaning.
+    messages:
+      - $ref: '#/channels/deliveryManagementEvents/messages/DeliveryDelivered'
+      - $ref: '#/channels/deliveryManagementEvents/messages/DeliveryConfirmed'
+      - $ref: '#/channels/deliveryManagementEvents/messages/DeliveryCompleted'
+      - $ref: '#/channels/deliveryManagementEvents/messages/DeliveryFailed'
+    x-consuming-service: Notification Adapter Service
+    x-producing-service: Delivery Service
+  courierConsumesDeliveryManagementEvents:
+    action: receive
+    channel:
+      $ref: '#/channels/deliveryManagementEvents'
+    summary: Courier Service consumes required delivery-management events.
+    description: >
+      Processes these facts idempotently under the owning service's current
+      state and never changes their producer-owned meaning.
+    messages:
+      - $ref: '#/channels/deliveryManagementEvents/messages/DeliveryCompleted'
+      - $ref: '#/channels/deliveryManagementEvents/messages/DeliveryFailed'
+      - $ref: '#/channels/deliveryManagementEvents/messages/DeliveryCancelled'
+    x-consuming-service: Courier Service
+    x-producing-service: Delivery Service
+  courierPublishesCourierManagementEvents:
+    action: send
+    channel:
+      $ref: '#/channels/courierManagementEvents'
+    summary: Courier Service publishes owned courier-management events.
+    description: >
+      Publishes only facts durably recorded by Courier Service; consumers must not
+      reinterpret or mutate the producer's canonical event meaning.
+    messages:
+      - $ref: '#/channels/courierManagementEvents/messages/CourierAvailabilityChanged'
+      - $ref: '#/channels/courierManagementEvents/messages/CourierReserved'
+      - $ref: '#/channels/courierManagementEvents/messages/CourierReservationRejected'
+    x-owning-service: Courier Service
+    x-producing-service: Courier Service
+  assignmentConsumesCourierManagementEvents:
+    action: receive
+    channel:
+      $ref: '#/channels/courierManagementEvents'
+    summary: Assignment Service consumes required courier-management events.
+    description: >
+      Processes these facts idempotently under the owning service's current
+      state and never changes their producer-owned meaning.
+    messages:
+      - $ref: '#/channels/courierManagementEvents/messages/CourierAvailabilityChanged'
+      - $ref: '#/channels/courierManagementEvents/messages/CourierReserved'
+      - $ref: '#/channels/courierManagementEvents/messages/CourierReservationRejected'
+    x-consuming-service: Assignment Service
+    x-producing-service: Courier Service
+  assignmentPublishesAssignmentManagementEvents:
+    action: send
+    channel:
+      $ref: '#/channels/assignmentManagementEvents'
+    summary: Assignment Service publishes owned assignment-management events.
+    description: >
+      Publishes only facts durably recorded by Assignment Service; consumers must not
+      reinterpret or mutate the producer's canonical event meaning.
+    messages:
+      - $ref: '#/channels/assignmentManagementEvents/messages/CourierReservationRequested'
+      - $ref: '#/channels/assignmentManagementEvents/messages/CourierAssigned'
+      - $ref: '#/channels/assignmentManagementEvents/messages/AssignmentAccepted'
+      - $ref: '#/channels/assignmentManagementEvents/messages/AssignmentDeclined'
+      - $ref: '#/channels/assignmentManagementEvents/messages/AssignmentExpired'
+      - $ref: '#/channels/assignmentManagementEvents/messages/AssignmentFailed'
+      - $ref: '#/channels/assignmentManagementEvents/messages/AssignmentCancelled'
+    x-owning-service: Assignment Service
+    x-producing-service: Assignment Service
+  courierConsumesAssignmentManagementEvents:
+    action: receive
+    channel:
+      $ref: '#/channels/assignmentManagementEvents'
+    summary: Courier Service consumes required assignment-management events.
+    description: >
+      Processes these facts idempotently under the owning service's current
+      state and never changes their producer-owned meaning.
+    messages:
+      - $ref: '#/channels/assignmentManagementEvents/messages/CourierReservationRequested'
+      - $ref: '#/channels/assignmentManagementEvents/messages/AssignmentAccepted'
+      - $ref: '#/channels/assignmentManagementEvents/messages/AssignmentDeclined'
+      - $ref: '#/channels/assignmentManagementEvents/messages/AssignmentExpired'
+      - $ref: '#/channels/assignmentManagementEvents/messages/AssignmentFailed'
+      - $ref: '#/channels/assignmentManagementEvents/messages/AssignmentCancelled'
+    x-consuming-service: Courier Service
+    x-producing-service: Assignment Service
+  deliveryConsumesAssignmentManagementEvents:
+    action: receive
+    channel:
+      $ref: '#/channels/assignmentManagementEvents'
+    summary: Delivery Service consumes required assignment-management events.
+    description: >
+      Processes these facts idempotently under the owning service's current
+      state and never changes their producer-owned meaning.
+    messages:
+      - $ref: '#/channels/assignmentManagementEvents/messages/CourierAssigned'
+      - $ref: '#/channels/assignmentManagementEvents/messages/AssignmentAccepted'
+      - $ref: '#/channels/assignmentManagementEvents/messages/AssignmentDeclined'
+      - $ref: '#/channels/assignmentManagementEvents/messages/AssignmentExpired'
+      - $ref: '#/channels/assignmentManagementEvents/messages/AssignmentFailed'
+      - $ref: '#/channels/assignmentManagementEvents/messages/AssignmentCancelled'
+    x-consuming-service: Delivery Service
+    x-producing-service: Assignment Service
+  notificationConsumesAssignmentManagementEvents:
+    action: receive
+    channel:
+      $ref: '#/channels/assignmentManagementEvents'
+    summary: Notification Adapter Service consumes required assignment-management events.
+    description: >
+      Processes these facts idempotently under the owning service's current
+      state and never changes their producer-owned meaning.
+    messages:
+      - $ref: '#/channels/assignmentManagementEvents/messages/CourierAssigned'
+    x-consuming-service: Notification Adapter Service
+    x-producing-service: Assignment Service
+  notificationPublishesNotificationIntegrationEvents:
+    action: send
+    channel:
+      $ref: '#/channels/notificationIntegrationEvents'
+    summary: Notification Adapter Service publishes owned notification-integration events.
+    description: >
+      Publishes only facts durably recorded by Notification Adapter Service; consumers must not
+      reinterpret or mutate the producer's canonical event meaning.
+    messages:
+      - $ref: '#/channels/notificationIntegrationEvents/messages/NotificationDeliveryFailed'
+    x-owning-service: Notification Adapter Service
+    x-producing-service: Notification Adapter Service
+  mapPublishesMapIntegrationEvents:
+    action: send
+    channel:
+      $ref: '#/channels/mapIntegrationEvents'
+    summary: Map Adapter Service publishes owned map-integration events.
+    description: >
+      Publishes only facts durably recorded by Map Adapter Service; consumers must not
+      reinterpret or mutate the producer's canonical event meaning.
+    messages:
+      - $ref: '#/channels/mapIntegrationEvents/messages/MapLookupFailed'
+    x-owning-service: Map Adapter Service
+    x-producing-service: Map Adapter Service
+components:
+  securitySchemes:
+    workloadIdentity:
+      type: X509
+      description: >
+        Kafka workload identity with environment-specific mutual authentication,
+        least-privilege topic permissions, credential rotation, and audit.
+  correlationIds:
+    CorrelationId:
+      description: Distributed business-flow Correlation ID propagated unchanged.
+      location: $message.payload#/correlationId
+  schemas:
+    Identifier:
+      type: string
+      format: uuid
+      description: Globally unique opaque identifier compatible with the REST contract.
+    Money:
+      type: object
+      description: Exact immutable fulfillment amount compatible with the REST contract.
+      additionalProperties: false
+      required: [amount, currency]
+      properties:
+        amount:
+          type: string
+          pattern: '^(0|[1-9][0-9]{0,11})\.[0-9]{2}$'
+          description: Exact non-negative decimal amount with two fractional digits.
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: ISO 4217 currency code.
+    OrderStatus:
+      type: string
+      description: Canonical Order status from OpenSpec.
+      enum: [CREATED, PAYMENT_PENDING, AUTHORIZED, PREPARING, READY_FOR_DELIVERY, OUT_FOR_DELIVERY, DELIVERED, COMPLETED, PAYMENT_FAILED, PREPARATION_FAILED, DELIVERY_FAILED, CANCELLED]
+    PaymentStatus:
+      type: string
+      description: Canonical Payment status from OpenSpec.
+      enum: [PENDING, AUTHORIZED, VOID_PENDING, FAILED, VOIDED, CANCELLED]
+    PreparationStatus:
+      type: string
+      description: Canonical Preparation status from OpenSpec.
+      enum: [NOT_STARTED, PREPARING, READY, FAILED, CANCELLED]
+    DeliveryStatus:
+      type: string
+      description: Canonical Delivery status from OpenSpec.
+      enum: [CREATED, ASSIGNING, ASSIGNED, ACCEPTED, PICKED_UP, DELIVERED, CONFIRMED, COMPLETED, ASSIGNMENT_FAILED, FAILED, CANCELLED]
+    CourierStatus:
+      type: string
+      description: Canonical Courier status from OpenSpec.
+      enum: [OFFLINE, AVAILABLE, RESERVED, BUSY, SUSPENDED]
+    AssignmentStatus:
+      type: string
+      description: Canonical Assignment status from OpenSpec.
+      enum: [OFFERED, ACCEPTED, DECLINED, EXPIRED, COMPLETED, FAILED, CANCELLED]
+    EventMetadata:
+      type: object
+      description: Non-sensitive event processing and governance metadata.
+      additionalProperties: false
+      required: [aggregateVersion, dataClassification, replayed]
+      properties:
+        aggregateVersion:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Producer-owned aggregate version for stale and sequence-gap detection.
+        dataClassification:
+          type: string
+          enum: [INTERNAL]
+          description: Data-minimization classification for these PII-free examples.
+        replayed:
+          type: boolean
+          description: Whether publication is part of an authorized audited replay.
+    EventHeaders:
+      type: object
+      description: Kafka headers duplicated from essential envelope routing fields.
+      additionalProperties: false
+      required: [eventId, eventType, eventVersion, correlationId, traceId]
+      properties:
+        eventId: {$ref: '#/components/schemas/Identifier'}
+        eventType:
+          type: string
+          pattern: '^[A-Z][A-Za-z0-9]+$'
+          description: Canonical past-tense event type.
+        eventVersion:
+          type: string
+          pattern: '^1\.0$'
+          description: Semantic event schema version.
+        correlationId: {$ref: '#/components/schemas/Identifier'}
+        traceId:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+          description: Lowercase 16-byte distributed trace identifier.
+    EventEnvelope:
+      type: object
+      description: Reusable immutable event envelope required by OpenSpec.
+      additionalProperties: false
+      required: [eventId, eventType, eventVersion, occurredAt, producer, correlationId, causationId, traceId, aggregateType, aggregateId, partitionKey, payload, metadata]
+      properties:
+        eventId: {$ref: '#/components/schemas/Identifier'}
+        eventType:
+          type: string
+          pattern: '^[A-Z][A-Za-z0-9]+$'
+          description: Canonical event name.
+        eventVersion:
+          type: string
+          pattern: '^1\.0$'
+          description: Major and minor event schema version.
+        occurredAt:
+          type: string
+          format: date-time
+          description: UTC instant when the producer-owned fact occurred.
+        producer:
+          type: string
+          enum: [Order Service, Payment Service, Warehouse Service, Delivery Service, Courier Service, Assignment Service, Notification Adapter Service, Map Adapter Service]
+          description: Exactly one OpenSpec-defined owning producer.
+        correlationId: {$ref: '#/components/schemas/Identifier'}
+        causationId: {$ref: '#/components/schemas/Identifier'}
+        traceId:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+          description: Lowercase 16-byte distributed trace identifier.
+        aggregateType:
+          type: string
+          enum: [Order, Payment, Preparation, Delivery, Courier, Assignment, NotificationAttempt, MapLookup]
+          description: Producer-owned source aggregate or owned operational record type.
+        aggregateId: {$ref: '#/components/schemas/Identifier'}
+        partitionKey: {$ref: '#/components/schemas/Identifier'}
+        payload:
+          type: object
+          description: Event-specific minimized business fact payload.
+        metadata: {$ref: '#/components/schemas/EventMetadata'}
+    OrderCreatedPayload:
+      type: object
+      description: Minimized payload for OrderCreated. Order created and accepted for asynchronous fulfillment.
+      additionalProperties: false
+      required: [orderId, fulfillmentAmount, status]
+      properties:
+        orderId:
+          $ref: '#/components/schemas/Identifier'
+        fulfillmentAmount:
+          $ref: '#/components/schemas/Money'
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+    OrderCreatedEvent:
+      title: OrderCreated event envelope
+      description: Complete version 1.0 OrderCreated event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: OrderCreated
+              description: Canonical message name.
+            producer:
+              const: Order Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Order
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/OrderCreatedPayload'
+    OrderCancellationRequestedPayload:
+      type: object
+      description: Minimized payload for OrderCancellationRequested. Cancellation intent durably accepted for distributed convergence.
+      additionalProperties: false
+      required: [orderId, requestedAt]
+      properties:
+        orderId:
+          $ref: '#/components/schemas/Identifier'
+        requestedAt:
+          type: string
+          format: date-time
+          description: UTC instant for requestedAt.
+    OrderCancellationRequestedEvent:
+      title: OrderCancellationRequested event envelope
+      description: Complete version 1.0 OrderCancellationRequested event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: OrderCancellationRequested
+              description: Canonical message name.
+            producer:
+              const: Order Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Order
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/OrderCancellationRequestedPayload'
+    OrderCancelledPayload:
+      type: object
+      description: Minimized payload for OrderCancelled. Order reached the terminal CANCELLED status after required convergence.
+      additionalProperties: false
+      required: [orderId, status]
+      properties:
+        orderId:
+          $ref: '#/components/schemas/Identifier'
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+    OrderCancelledEvent:
+      title: OrderCancelled event envelope
+      description: Complete version 1.0 OrderCancelled event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: OrderCancelled
+              description: Canonical message name.
+            producer:
+              const: Order Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Order
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/OrderCancelledPayload'
+    OrderCompletedPayload:
+      type: object
+      description: Minimized payload for OrderCompleted. Order reached terminal COMPLETED after Delivery completion.
+      additionalProperties: false
+      required: [orderId, status]
+      properties:
+        orderId:
+          $ref: '#/components/schemas/Identifier'
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+    OrderCompletedEvent:
+      title: OrderCompleted event envelope
+      description: Complete version 1.0 OrderCompleted event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: OrderCompleted
+              description: Canonical message name.
+            producer:
+              const: Order Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Order
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/OrderCompletedPayload'
+    PaymentAuthorizationPendingPayload:
+      type: object
+      description: Minimized payload for PaymentAuthorizationPending. Payment authorization is pending or ambiguous and may require reconciliation.
+      additionalProperties: false
+      required: [paymentId, orderId, status]
+      properties:
+        paymentId:
+          $ref: '#/components/schemas/Identifier'
+        orderId:
+          $ref: '#/components/schemas/Identifier'
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+    PaymentAuthorizationPendingEvent:
+      title: PaymentAuthorizationPending event envelope
+      description: Complete version 1.0 PaymentAuthorizationPending event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: PaymentAuthorizationPending
+              description: Canonical message name.
+            producer:
+              const: Payment Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Payment
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/PaymentAuthorizationPendingPayload'
+    PaymentAuthorizedPayload:
+      type: object
+      description: Minimized payload for PaymentAuthorized. Payment Provider definitively authorized the fulfillment amount.
+      additionalProperties: false
+      required: [paymentId, orderId, fulfillmentAmount, status]
+      properties:
+        paymentId:
+          $ref: '#/components/schemas/Identifier'
+        orderId:
+          $ref: '#/components/schemas/Identifier'
+        fulfillmentAmount:
+          $ref: '#/components/schemas/Money'
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+    PaymentAuthorizedEvent:
+      title: PaymentAuthorized event envelope
+      description: Complete version 1.0 PaymentAuthorized event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: PaymentAuthorized
+              description: Canonical message name.
+            producer:
+              const: Payment Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Payment
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/PaymentAuthorizedPayload'
+    PaymentAuthorizationFailedPayload:
+      type: object
+      description: Minimized payload for PaymentAuthorizationFailed. Payment Provider definitively rejected or permanently failed authorization.
+      additionalProperties: false
+      required: [paymentId, orderId, status, failureReasonCategory]
+      properties:
+        paymentId:
+          $ref: '#/components/schemas/Identifier'
+        orderId:
+          $ref: '#/components/schemas/Identifier'
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+        failureReasonCategory:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{2,63}$'
+          description: Registered allow-listed business failure reason category under BR-034.
+    PaymentAuthorizationFailedEvent:
+      title: PaymentAuthorizationFailed event envelope
+      description: Complete version 1.0 PaymentAuthorizationFailed event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: PaymentAuthorizationFailed
+              description: Canonical message name.
+            producer:
+              const: Payment Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Payment
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/PaymentAuthorizationFailedPayload'
+    PaymentAuthorizationVoidPendingPayload:
+      type: object
+      description: Minimized payload for PaymentAuthorizationVoidPending. Authorization void is pending a definitive Payment Provider result.
+      additionalProperties: false
+      required: [paymentId, orderId, status]
+      properties:
+        paymentId:
+          $ref: '#/components/schemas/Identifier'
+        orderId:
+          $ref: '#/components/schemas/Identifier'
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+    PaymentAuthorizationVoidPendingEvent:
+      title: PaymentAuthorizationVoidPending event envelope
+      description: Complete version 1.0 PaymentAuthorizationVoidPending event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: PaymentAuthorizationVoidPending
+              description: Canonical message name.
+            producer:
+              const: Payment Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Payment
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/PaymentAuthorizationVoidPendingPayload'
+    PaymentAuthorizationVoidedPayload:
+      type: object
+      description: Minimized payload for PaymentAuthorizationVoided. Payment Provider definitively released the authorization.
+      additionalProperties: false
+      required: [paymentId, orderId, status]
+      properties:
+        paymentId:
+          $ref: '#/components/schemas/Identifier'
+        orderId:
+          $ref: '#/components/schemas/Identifier'
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+    PaymentAuthorizationVoidedEvent:
+      title: PaymentAuthorizationVoided event envelope
+      description: Complete version 1.0 PaymentAuthorizationVoided event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: PaymentAuthorizationVoided
+              description: Canonical message name.
+            producer:
+              const: Payment Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Payment
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/PaymentAuthorizationVoidedPayload'
+    OrderPreparationStartedPayload:
+      type: object
+      description: Minimized payload for OrderPreparationStarted. Warehouse preparation started for an authorized Order.
+      additionalProperties: false
+      required: [preparationId, orderId, status]
+      properties:
+        preparationId:
+          $ref: '#/components/schemas/Identifier'
+        orderId:
+          $ref: '#/components/schemas/Identifier'
+        status:
+          $ref: '#/components/schemas/PreparationStatus'
+    OrderPreparationStartedEvent:
+      title: OrderPreparationStarted event envelope
+      description: Complete version 1.0 OrderPreparationStarted event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: OrderPreparationStarted
+              description: Canonical message name.
+            producer:
+              const: Warehouse Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Preparation
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/OrderPreparationStartedPayload'
+    OrderPreparedPayload:
+      type: object
+      description: Minimized payload for OrderPrepared. All OrderItems and packaging checks completed and preparation is READY.
+      additionalProperties: false
+      required: [preparationId, orderId, status]
+      properties:
+        preparationId:
+          $ref: '#/components/schemas/Identifier'
+        orderId:
+          $ref: '#/components/schemas/Identifier'
+        status:
+          $ref: '#/components/schemas/PreparationStatus'
+    OrderPreparedEvent:
+      title: OrderPrepared event envelope
+      description: Complete version 1.0 OrderPrepared event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: OrderPrepared
+              description: Canonical message name.
+            producer:
+              const: Warehouse Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Preparation
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/OrderPreparedPayload'
+    WarehousePreparationFailedPayload:
+      type: object
+      description: Minimized payload for WarehousePreparationFailed. Warehouse preparation stopped with an allow-listed failure reason.
+      additionalProperties: false
+      required: [preparationId, orderId, status, failureReasonCategory]
+      properties:
+        preparationId:
+          $ref: '#/components/schemas/Identifier'
+        orderId:
+          $ref: '#/components/schemas/Identifier'
+        status:
+          $ref: '#/components/schemas/PreparationStatus'
+        failureReasonCategory:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{2,63}$'
+          description: Registered allow-listed business failure reason category under BR-034.
+    WarehousePreparationFailedEvent:
+      title: WarehousePreparationFailed event envelope
+      description: Complete version 1.0 WarehousePreparationFailed event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: WarehousePreparationFailed
+              description: Canonical message name.
+            producer:
+              const: Warehouse Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Preparation
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/WarehousePreparationFailedPayload'
+    WarehousePreparationCancelledPayload:
+      type: object
+      description: Minimized payload for WarehousePreparationCancelled. Eligible warehouse preparation work was cancelled.
+      additionalProperties: false
+      required: [preparationId, orderId, status]
+      properties:
+        preparationId:
+          $ref: '#/components/schemas/Identifier'
+        orderId:
+          $ref: '#/components/schemas/Identifier'
+        status:
+          $ref: '#/components/schemas/PreparationStatus'
+    WarehousePreparationCancelledEvent:
+      title: WarehousePreparationCancelled event envelope
+      description: Complete version 1.0 WarehousePreparationCancelled event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: WarehousePreparationCancelled
+              description: Canonical message name.
+            producer:
+              const: Warehouse Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Preparation
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/WarehousePreparationCancelledPayload'
+    DeliveryCreatedPayload:
+      type: object
+      description: Minimized payload for DeliveryCreated. Exactly one Delivery was created for a prepared Order.
+      additionalProperties: false
+      required: [deliveryId, orderId, status]
+      properties:
+        deliveryId:
+          $ref: '#/components/schemas/Identifier'
+        orderId:
+          $ref: '#/components/schemas/Identifier'
+        status:
+          $ref: '#/components/schemas/DeliveryStatus'
+    DeliveryCreatedEvent:
+      title: DeliveryCreated event envelope
+      description: Complete version 1.0 DeliveryCreated event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: DeliveryCreated
+              description: Canonical message name.
+            producer:
+              const: Delivery Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Delivery
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/DeliveryCreatedPayload'
+    DeliveryPickedUpPayload:
+      type: object
+      description: Minimized payload for DeliveryPickedUp. Committed Courier received custody of the prepared Order.
+      additionalProperties: false
+      required: [deliveryId, orderId, assignmentId, status]
+      properties:
+        deliveryId:
+          $ref: '#/components/schemas/Identifier'
+        orderId:
+          $ref: '#/components/schemas/Identifier'
+        assignmentId:
+          $ref: '#/components/schemas/Identifier'
+        status:
+          $ref: '#/components/schemas/DeliveryStatus'
+    DeliveryPickedUpEvent:
+      title: DeliveryPickedUp event envelope
+      description: Complete version 1.0 DeliveryPickedUp event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: DeliveryPickedUp
+              description: Canonical message name.
+            producer:
+              const: Delivery Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Delivery
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/DeliveryPickedUpPayload'
+    DeliveryDeliveredPayload:
+      type: object
+      description: Minimized payload for DeliveryDelivered. Committed Courier recorded handoff without Customer confirmation.
+      additionalProperties: false
+      required: [deliveryId, orderId, assignmentId, status, evidenceReference]
+      properties:
+        deliveryId:
+          $ref: '#/components/schemas/Identifier'
+        orderId:
+          $ref: '#/components/schemas/Identifier'
+        assignmentId:
+          $ref: '#/components/schemas/Identifier'
+        status:
+          $ref: '#/components/schemas/DeliveryStatus'
+        evidenceReference:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Sanitized evidence reference; no evidence content or PII is embedded.
+    DeliveryDeliveredEvent:
+      title: DeliveryDelivered event envelope
+      description: Complete version 1.0 DeliveryDelivered event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: DeliveryDelivered
+              description: Canonical message name.
+            producer:
+              const: Delivery Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Delivery
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/DeliveryDeliveredPayload'
+    DeliveryConfirmedPayload:
+      type: object
+      description: Minimized payload for DeliveryConfirmed. Owning Customer or authorized Support Operator confirmed receipt.
+      additionalProperties: false
+      required: [deliveryId, orderId, status, evidenceReference]
+      properties:
+        deliveryId:
+          $ref: '#/components/schemas/Identifier'
+        orderId:
+          $ref: '#/components/schemas/Identifier'
+        status:
+          $ref: '#/components/schemas/DeliveryStatus'
+        evidenceReference:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Sanitized evidence reference; no evidence content or PII is embedded.
+    DeliveryConfirmedEvent:
+      title: DeliveryConfirmed event envelope
+      description: Complete version 1.0 DeliveryConfirmed event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: DeliveryConfirmed
+              description: Canonical message name.
+            producer:
+              const: Delivery Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Delivery
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/DeliveryConfirmedPayload'
+    DeliveryCompletedPayload:
+      type: object
+      description: Minimized payload for DeliveryCompleted. Delivery closed successfully after confirmation.
+      additionalProperties: false
+      required: [deliveryId, orderId, assignmentId, status]
+      properties:
+        deliveryId:
+          $ref: '#/components/schemas/Identifier'
+        orderId:
+          $ref: '#/components/schemas/Identifier'
+        assignmentId:
+          $ref: '#/components/schemas/Identifier'
+        status:
+          $ref: '#/components/schemas/DeliveryStatus'
+    DeliveryCompletedEvent:
+      title: DeliveryCompleted event envelope
+      description: Complete version 1.0 DeliveryCompleted event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: DeliveryCompleted
+              description: Canonical message name.
+            producer:
+              const: Delivery Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Delivery
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/DeliveryCompletedPayload'
+    DeliveryFailedPayload:
+      type: object
+      description: Minimized payload for DeliveryFailed. Delivery could not continue normally and entered FAILED.
+      additionalProperties: false
+      required: [deliveryId, orderId, assignmentId, status, failureReasonCategory]
+      properties:
+        deliveryId:
+          $ref: '#/components/schemas/Identifier'
+        orderId:
+          $ref: '#/components/schemas/Identifier'
+        assignmentId:
+          $ref: '#/components/schemas/Identifier'
+        status:
+          $ref: '#/components/schemas/DeliveryStatus'
+        failureReasonCategory:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{2,63}$'
+          description: Registered allow-listed business failure reason category under BR-034.
+    DeliveryFailedEvent:
+      title: DeliveryFailed event envelope
+      description: Complete version 1.0 DeliveryFailed event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: DeliveryFailed
+              description: Canonical message name.
+            producer:
+              const: Delivery Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Delivery
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/DeliveryFailedPayload'
+    DeliveryCancelledPayload:
+      type: object
+      description: Minimized payload for DeliveryCancelled. Eligible Delivery was cancelled with custody rules preserved.
+      additionalProperties: false
+      required: [deliveryId, orderId, assignmentId, status]
+      properties:
+        deliveryId:
+          $ref: '#/components/schemas/Identifier'
+        orderId:
+          $ref: '#/components/schemas/Identifier'
+        assignmentId:
+          $ref: '#/components/schemas/Identifier'
+        status:
+          $ref: '#/components/schemas/DeliveryStatus'
+    DeliveryCancelledEvent:
+      title: DeliveryCancelled event envelope
+      description: Complete version 1.0 DeliveryCancelled event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: DeliveryCancelled
+              description: Canonical message name.
+            producer:
+              const: Delivery Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Delivery
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/DeliveryCancelledPayload'
+    CourierAvailabilityChangedPayload:
+      type: object
+      description: Minimized payload for CourierAvailabilityChanged. Courier availability changed through an allowed Courier status transition.
+      additionalProperties: false
+      required: [courierId, status]
+      properties:
+        courierId:
+          $ref: '#/components/schemas/Identifier'
+        status:
+          $ref: '#/components/schemas/CourierStatus'
+    CourierAvailabilityChangedEvent:
+      title: CourierAvailabilityChanged event envelope
+      description: Complete version 1.0 CourierAvailabilityChanged event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: CourierAvailabilityChanged
+              description: Canonical message name.
+            producer:
+              const: Courier Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Courier
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/CourierAvailabilityChangedPayload'
+    CourierReservedPayload:
+      type: object
+      description: Minimized payload for CourierReserved. Courier was reserved for one Delivery before an Assignment offer.
+      additionalProperties: false
+      required: [courierId, deliveryId, status, reservationRequestId]
+      properties:
+        courierId:
+          $ref: '#/components/schemas/Identifier'
+        deliveryId:
+          $ref: '#/components/schemas/Identifier'
+        status:
+          $ref: '#/components/schemas/CourierStatus'
+        reservationRequestId:
+          $ref: '#/components/schemas/Identifier'
+    CourierReservedEvent:
+      title: CourierReserved event envelope
+      description: Complete version 1.0 CourierReserved event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: CourierReserved
+              description: Canonical message name.
+            producer:
+              const: Courier Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Courier
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/CourierReservedPayload'
+    CourierReservationRejectedPayload:
+      type: object
+      description: Minimized payload for CourierReservationRejected. Courier reservation request was rejected without creating an active Assignment.
+      additionalProperties: false
+      required: [courierId, deliveryId, reservationRequestId, failureReasonCategory]
+      properties:
+        courierId:
+          $ref: '#/components/schemas/Identifier'
+        deliveryId:
+          $ref: '#/components/schemas/Identifier'
+        reservationRequestId:
+          $ref: '#/components/schemas/Identifier'
+        failureReasonCategory:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{2,63}$'
+          description: Registered allow-listed business failure reason category under BR-034.
+    CourierReservationRejectedEvent:
+      title: CourierReservationRejected event envelope
+      description: Complete version 1.0 CourierReservationRejected event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: CourierReservationRejected
+              description: Canonical message name.
+            producer:
+              const: Courier Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Courier
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/CourierReservationRejectedPayload'
+    CourierReservationRequestedPayload:
+      type: object
+      description: Minimized payload for CourierReservationRequested. Assignment Service requested reservation of one eligible Courier for a Delivery.
+      additionalProperties: false
+      required: [deliveryId, courierId, reservationRequestId]
+      properties:
+        deliveryId:
+          $ref: '#/components/schemas/Identifier'
+        courierId:
+          $ref: '#/components/schemas/Identifier'
+        reservationRequestId:
+          $ref: '#/components/schemas/Identifier'
+    CourierReservationRequestedEvent:
+      title: CourierReservationRequested event envelope
+      description: Complete version 1.0 CourierReservationRequested event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: CourierReservationRequested
+              description: Canonical message name.
+            producer:
+              const: Assignment Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Assignment
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/CourierReservationRequestedPayload'
+    CourierAssignedPayload:
+      type: object
+      description: Minimized payload for CourierAssigned. OFFERED Assignment was created after confirmed Courier reservation.
+      additionalProperties: false
+      required: [assignmentId, deliveryId, courierId, status, expiresAt, attemptNumber]
+      properties:
+        assignmentId:
+          $ref: '#/components/schemas/Identifier'
+        deliveryId:
+          $ref: '#/components/schemas/Identifier'
+        courierId:
+          $ref: '#/components/schemas/Identifier'
+        status:
+          $ref: '#/components/schemas/AssignmentStatus'
+        expiresAt:
+          type: string
+          format: date-time
+          description: UTC instant for expiresAt.
+        attemptNumber:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 1000
+          description: Sequential Assignment attempt number.
+    CourierAssignedEvent:
+      title: CourierAssigned event envelope
+      description: Complete version 1.0 CourierAssigned event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: CourierAssigned
+              description: Canonical message name.
+            producer:
+              const: Assignment Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Assignment
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/CourierAssignedPayload'
+    AssignmentAcceptedPayload:
+      type: object
+      description: Minimized payload for AssignmentAccepted. Offered Courier accepted the Assignment before server-determined expiry.
+      additionalProperties: false
+      required: [assignmentId, deliveryId, courierId, status, respondedAt]
+      properties:
+        assignmentId:
+          $ref: '#/components/schemas/Identifier'
+        deliveryId:
+          $ref: '#/components/schemas/Identifier'
+        courierId:
+          $ref: '#/components/schemas/Identifier'
+        status:
+          $ref: '#/components/schemas/AssignmentStatus'
+        respondedAt:
+          type: string
+          format: date-time
+          description: UTC instant for respondedAt.
+    AssignmentAcceptedEvent:
+      title: AssignmentAccepted event envelope
+      description: Complete version 1.0 AssignmentAccepted event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: AssignmentAccepted
+              description: Canonical message name.
+            producer:
+              const: Assignment Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Assignment
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/AssignmentAcceptedPayload'
+    AssignmentDeclinedPayload:
+      type: object
+      description: Minimized payload for AssignmentDeclined. Offered Courier declined the Assignment with an allow-listed reason.
+      additionalProperties: false
+      required: [assignmentId, deliveryId, courierId, status, failureReasonCategory]
+      properties:
+        assignmentId:
+          $ref: '#/components/schemas/Identifier'
+        deliveryId:
+          $ref: '#/components/schemas/Identifier'
+        courierId:
+          $ref: '#/components/schemas/Identifier'
+        status:
+          $ref: '#/components/schemas/AssignmentStatus'
+        failureReasonCategory:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{2,63}$'
+          description: Registered allow-listed business failure reason category under BR-034.
+    AssignmentDeclinedEvent:
+      title: AssignmentDeclined event envelope
+      description: Complete version 1.0 AssignmentDeclined event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: AssignmentDeclined
+              description: Canonical message name.
+            producer:
+              const: Assignment Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Assignment
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/AssignmentDeclinedPayload'
+    AssignmentExpiredPayload:
+      type: object
+      description: Minimized payload for AssignmentExpired. Assignment offer expired without timely acceptance.
+      additionalProperties: false
+      required: [assignmentId, deliveryId, courierId, status, expiresAt]
+      properties:
+        assignmentId:
+          $ref: '#/components/schemas/Identifier'
+        deliveryId:
+          $ref: '#/components/schemas/Identifier'
+        courierId:
+          $ref: '#/components/schemas/Identifier'
+        status:
+          $ref: '#/components/schemas/AssignmentStatus'
+        expiresAt:
+          type: string
+          format: date-time
+          description: UTC instant for expiresAt.
+    AssignmentExpiredEvent:
+      title: AssignmentExpired event envelope
+      description: Complete version 1.0 AssignmentExpired event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: AssignmentExpired
+              description: Canonical message name.
+            producer:
+              const: Assignment Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Assignment
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/AssignmentExpiredPayload'
+    AssignmentFailedPayload:
+      type: object
+      description: Minimized payload for AssignmentFailed. Accepted Assignment or assignment attempt could not continue.
+      additionalProperties: false
+      required: [assignmentId, deliveryId, courierId, status, failureReasonCategory]
+      properties:
+        assignmentId:
+          $ref: '#/components/schemas/Identifier'
+        deliveryId:
+          $ref: '#/components/schemas/Identifier'
+        courierId:
+          $ref: '#/components/schemas/Identifier'
+        status:
+          $ref: '#/components/schemas/AssignmentStatus'
+        failureReasonCategory:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{2,63}$'
+          description: Registered allow-listed business failure reason category under BR-034.
+    AssignmentFailedEvent:
+      title: AssignmentFailed event envelope
+      description: Complete version 1.0 AssignmentFailed event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: AssignmentFailed
+              description: Canonical message name.
+            producer:
+              const: Assignment Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Assignment
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/AssignmentFailedPayload'
+    AssignmentCancelledPayload:
+      type: object
+      description: Minimized payload for AssignmentCancelled. Eligible Assignment was cancelled by the owning workflow.
+      additionalProperties: false
+      required: [assignmentId, deliveryId, courierId, status]
+      properties:
+        assignmentId:
+          $ref: '#/components/schemas/Identifier'
+        deliveryId:
+          $ref: '#/components/schemas/Identifier'
+        courierId:
+          $ref: '#/components/schemas/Identifier'
+        status:
+          $ref: '#/components/schemas/AssignmentStatus'
+    AssignmentCancelledEvent:
+      title: AssignmentCancelled event envelope
+      description: Complete version 1.0 AssignmentCancelled event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: AssignmentCancelled
+              description: Canonical message name.
+            producer:
+              const: Assignment Service
+              description: Sole owning producer.
+            aggregateType:
+              const: Assignment
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/AssignmentCancelledPayload'
+    NotificationDeliveryFailedPayload:
+      type: object
+      description: Minimized payload for NotificationDeliveryFailed. Notification Service did not deliver a requested notification after applicable processing.
+      additionalProperties: false
+      required: [notificationAttemptId, sourceEventId, failureCode, retryable]
+      properties:
+        notificationAttemptId:
+          $ref: '#/components/schemas/Identifier'
+        sourceEventId:
+          $ref: '#/components/schemas/Identifier'
+        failureCode:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{2,63}$'
+          description: Sanitized provider-independent operational failure code.
+        retryable:
+          type: boolean
+          description: Whether the failed operational action is eligible for bounded retry.
+    NotificationDeliveryFailedEvent:
+      title: NotificationDeliveryFailed event envelope
+      description: Complete version 1.0 NotificationDeliveryFailed event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: NotificationDeliveryFailed
+              description: Canonical message name.
+            producer:
+              const: Notification Adapter Service
+              description: Sole owning producer.
+            aggregateType:
+              const: NotificationAttempt
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/NotificationDeliveryFailedPayload'
+    MapLookupFailedPayload:
+      type: object
+      description: Minimized payload for MapLookupFailed. Operationally material Map Provider lookup failed without fabricating map data.
+      additionalProperties: false
+      required: [mapLookupId, lookupType, failureCode, retryable]
+      properties:
+        mapLookupId:
+          $ref: '#/components/schemas/Identifier'
+        lookupType:
+          type: string
+          enum: [GEOCODING, ROUTE_ESTIMATE]
+          description: Provider-isolated map operation type.
+        failureCode:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]{2,63}$'
+          description: Sanitized provider-independent operational failure code.
+        retryable:
+          type: boolean
+          description: Whether the failed operational action is eligible for bounded retry.
+    MapLookupFailedEvent:
+      title: MapLookupFailed event envelope
+      description: Complete version 1.0 MapLookupFailed event with the reusable envelope.
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [eventType, producer, aggregateType, payload]
+          properties:
+            eventType:
+              const: MapLookupFailed
+              description: Canonical message name.
+            producer:
+              const: Map Adapter Service
+              description: Sole owning producer.
+            aggregateType:
+              const: MapLookup
+              description: Source aggregate or owned operational record type.
+            payload:
+              $ref: '#/components/schemas/MapLookupFailedPayload'
+  messages:
+    OrderCreated:
+      name: OrderCreated
+      title: OrderCreated v1
+      summary: Order created and accepted for asynchronous fulfillment.
+      description: >
+        Version 1.0 canonical fact produced only by Order Service.
+        Consumers: Payment Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/OrderCreatedEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: order-created-v1
+          summary: Synthetic OrderCreated example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000001
+            eventType: OrderCreated
+            eventVersion: '1.0'
+            correlationId: aaaaaaaa-0000-4000-8000-000000000001
+            traceId: '00000000000000000000000000000001'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000001","eventType":"OrderCreated","eventVersion":"1.0","occurredAt":"2026-07-20T12:03:00Z","producer":"Order Service","correlationId":"aaaaaaaa-0000-4000-8000-000000000001","causationId":"10000000-0000-4000-8000-000000000001","traceId":"00000000000000000000000000000001","aggregateType":"Order","aggregateId":"11111111-1111-4111-8111-111111111111","partitionKey":"11111111-1111-4111-8111-111111111111","payload":{"orderId":"11111111-1111-4111-8111-111111111111","fulfillmentAmount":{"amount":"6490.00","currency":"RUB"},"status":"CREATED"},"metadata":{"aggregateVersion":1,"dataClassification":"INTERNAL","replayed":false}}
+    OrderCancellationRequested:
+      name: OrderCancellationRequested
+      title: OrderCancellationRequested v1
+      summary: Cancellation intent durably accepted for distributed convergence.
+      description: >
+        Version 1.0 canonical fact produced only by Order Service.
+        Consumers: Payment Service, Warehouse Service, Delivery Service, Assignment Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/OrderCancellationRequestedEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: order-cancellation-requested-v1
+          summary: Synthetic OrderCancellationRequested example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000002
+            eventType: OrderCancellationRequested
+            eventVersion: '1.0'
+            correlationId: bbbbbbbb-0000-4000-8000-000000000002
+            traceId: '00000000000000000000000000000002'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000002","eventType":"OrderCancellationRequested","eventVersion":"1.0","occurredAt":"2026-07-20T12:06:00Z","producer":"Order Service","correlationId":"bbbbbbbb-0000-4000-8000-000000000002","causationId":"10000000-0000-4000-8000-000000000002","traceId":"00000000000000000000000000000002","aggregateType":"Order","aggregateId":"11111111-1111-4111-8111-111111111111","partitionKey":"11111111-1111-4111-8111-111111111111","payload":{"orderId":"11111111-1111-4111-8111-111111111111","requestedAt":"2026-07-20T14:40:00Z"},"metadata":{"aggregateVersion":2,"dataClassification":"INTERNAL","replayed":false}}
+    OrderCancelled:
+      name: OrderCancelled
+      title: OrderCancelled v1
+      summary: Order reached the terminal CANCELLED status after required convergence.
+      description: >
+        Version 1.0 canonical fact produced only by Order Service.
+        Consumers: Notification Adapter Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/OrderCancelledEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: order-cancelled-v1
+          summary: Synthetic OrderCancelled example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000003
+            eventType: OrderCancelled
+            eventVersion: '1.0'
+            correlationId: bbbbbbbb-0000-4000-8000-000000000002
+            traceId: '00000000000000000000000000000003'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000003","eventType":"OrderCancelled","eventVersion":"1.0","occurredAt":"2026-07-20T12:09:00Z","producer":"Order Service","correlationId":"bbbbbbbb-0000-4000-8000-000000000002","causationId":"10000000-0000-4000-8000-000000000003","traceId":"00000000000000000000000000000003","aggregateType":"Order","aggregateId":"11111111-1111-4111-8111-111111111111","partitionKey":"11111111-1111-4111-8111-111111111111","payload":{"orderId":"11111111-1111-4111-8111-111111111111","status":"CANCELLED"},"metadata":{"aggregateVersion":3,"dataClassification":"INTERNAL","replayed":false}}
+    OrderCompleted:
+      name: OrderCompleted
+      title: OrderCompleted v1
+      summary: Order reached terminal COMPLETED after Delivery completion.
+      description: >
+        Version 1.0 canonical fact produced only by Order Service.
+        Consumers: Notification Adapter Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/OrderCompletedEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: order-completed-v1
+          summary: Synthetic OrderCompleted example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000004
+            eventType: OrderCompleted
+            eventVersion: '1.0'
+            correlationId: aaaaaaaa-0000-4000-8000-000000000001
+            traceId: '00000000000000000000000000000004'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000004","eventType":"OrderCompleted","eventVersion":"1.0","occurredAt":"2026-07-20T12:12:00Z","producer":"Order Service","correlationId":"aaaaaaaa-0000-4000-8000-000000000001","causationId":"10000000-0000-4000-8000-000000000004","traceId":"00000000000000000000000000000004","aggregateType":"Order","aggregateId":"11111111-1111-4111-8111-111111111111","partitionKey":"11111111-1111-4111-8111-111111111111","payload":{"orderId":"11111111-1111-4111-8111-111111111111","status":"COMPLETED"},"metadata":{"aggregateVersion":4,"dataClassification":"INTERNAL","replayed":false}}
+    PaymentAuthorizationPending:
+      name: PaymentAuthorizationPending
+      title: PaymentAuthorizationPending v1
+      summary: Payment authorization is pending or ambiguous and may require reconciliation.
+      description: >
+        Version 1.0 canonical fact produced only by Payment Service.
+        Consumers: none required by the current service catalog.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/PaymentAuthorizationPendingEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: payment-authorization-pending-v1
+          summary: Synthetic PaymentAuthorizationPending example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000005
+            eventType: PaymentAuthorizationPending
+            eventVersion: '1.0'
+            correlationId: cccccccc-0000-4000-8000-000000000003
+            traceId: '00000000000000000000000000000005'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000005","eventType":"PaymentAuthorizationPending","eventVersion":"1.0","occurredAt":"2026-07-20T12:15:00Z","producer":"Payment Service","correlationId":"cccccccc-0000-4000-8000-000000000003","causationId":"10000000-0000-4000-8000-000000000005","traceId":"00000000000000000000000000000005","aggregateType":"Payment","aggregateId":"22222222-2222-4222-8222-222222222222","partitionKey":"22222222-2222-4222-8222-222222222222","payload":{"paymentId":"22222222-2222-4222-8222-222222222222","orderId":"11111111-1111-4111-8111-111111111111","status":"PENDING"},"metadata":{"aggregateVersion":5,"dataClassification":"INTERNAL","replayed":false}}
+    PaymentAuthorized:
+      name: PaymentAuthorized
+      title: PaymentAuthorized v1
+      summary: Payment Provider definitively authorized the fulfillment amount.
+      description: >
+        Version 1.0 canonical fact produced only by Payment Service.
+        Consumers: Order Service, Warehouse Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/PaymentAuthorizedEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: payment-authorized-v1
+          summary: Synthetic PaymentAuthorized example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000006
+            eventType: PaymentAuthorized
+            eventVersion: '1.0'
+            correlationId: aaaaaaaa-0000-4000-8000-000000000001
+            traceId: '00000000000000000000000000000006'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000006","eventType":"PaymentAuthorized","eventVersion":"1.0","occurredAt":"2026-07-20T12:18:00Z","producer":"Payment Service","correlationId":"aaaaaaaa-0000-4000-8000-000000000001","causationId":"10000000-0000-4000-8000-000000000006","traceId":"00000000000000000000000000000006","aggregateType":"Payment","aggregateId":"22222222-2222-4222-8222-222222222222","partitionKey":"22222222-2222-4222-8222-222222222222","payload":{"paymentId":"22222222-2222-4222-8222-222222222222","orderId":"11111111-1111-4111-8111-111111111111","fulfillmentAmount":{"amount":"6490.00","currency":"RUB"},"status":"AUTHORIZED"},"metadata":{"aggregateVersion":6,"dataClassification":"INTERNAL","replayed":false}}
+    PaymentAuthorizationFailed:
+      name: PaymentAuthorizationFailed
+      title: PaymentAuthorizationFailed v1
+      summary: Payment Provider definitively rejected or permanently failed authorization.
+      description: >
+        Version 1.0 canonical fact produced only by Payment Service.
+        Consumers: Order Service, Notification Adapter Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/PaymentAuthorizationFailedEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: payment-authorization-failed-v1
+          summary: Synthetic PaymentAuthorizationFailed example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000007
+            eventType: PaymentAuthorizationFailed
+            eventVersion: '1.0'
+            correlationId: cccccccc-0000-4000-8000-000000000003
+            traceId: '00000000000000000000000000000007'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000007","eventType":"PaymentAuthorizationFailed","eventVersion":"1.0","occurredAt":"2026-07-20T12:21:00Z","producer":"Payment Service","correlationId":"cccccccc-0000-4000-8000-000000000003","causationId":"10000000-0000-4000-8000-000000000007","traceId":"00000000000000000000000000000007","aggregateType":"Payment","aggregateId":"22222222-2222-4222-8222-222222222222","partitionKey":"22222222-2222-4222-8222-222222222222","payload":{"paymentId":"22222222-2222-4222-8222-222222222222","orderId":"11111111-1111-4111-8111-111111111111","status":"FAILED","failureReasonCategory":"OPERATIONAL_FAILURE"},"metadata":{"aggregateVersion":7,"dataClassification":"INTERNAL","replayed":false}}
+    PaymentAuthorizationVoidPending:
+      name: PaymentAuthorizationVoidPending
+      title: PaymentAuthorizationVoidPending v1
+      summary: Authorization void is pending a definitive Payment Provider result.
+      description: >
+        Version 1.0 canonical fact produced only by Payment Service.
+        Consumers: none required by the current service catalog.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/PaymentAuthorizationVoidPendingEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: payment-authorization-void-pending-v1
+          summary: Synthetic PaymentAuthorizationVoidPending example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000008
+            eventType: PaymentAuthorizationVoidPending
+            eventVersion: '1.0'
+            correlationId: bbbbbbbb-0000-4000-8000-000000000002
+            traceId: '00000000000000000000000000000008'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000008","eventType":"PaymentAuthorizationVoidPending","eventVersion":"1.0","occurredAt":"2026-07-20T12:24:00Z","producer":"Payment Service","correlationId":"bbbbbbbb-0000-4000-8000-000000000002","causationId":"10000000-0000-4000-8000-000000000008","traceId":"00000000000000000000000000000008","aggregateType":"Payment","aggregateId":"22222222-2222-4222-8222-222222222222","partitionKey":"22222222-2222-4222-8222-222222222222","payload":{"paymentId":"22222222-2222-4222-8222-222222222222","orderId":"11111111-1111-4111-8111-111111111111","status":"VOID_PENDING"},"metadata":{"aggregateVersion":8,"dataClassification":"INTERNAL","replayed":false}}
+    PaymentAuthorizationVoided:
+      name: PaymentAuthorizationVoided
+      title: PaymentAuthorizationVoided v1
+      summary: Payment Provider definitively released the authorization.
+      description: >
+        Version 1.0 canonical fact produced only by Payment Service.
+        Consumers: Order Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/PaymentAuthorizationVoidedEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: payment-authorization-voided-v1
+          summary: Synthetic PaymentAuthorizationVoided example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000009
+            eventType: PaymentAuthorizationVoided
+            eventVersion: '1.0'
+            correlationId: bbbbbbbb-0000-4000-8000-000000000002
+            traceId: '00000000000000000000000000000009'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000009","eventType":"PaymentAuthorizationVoided","eventVersion":"1.0","occurredAt":"2026-07-20T12:27:00Z","producer":"Payment Service","correlationId":"bbbbbbbb-0000-4000-8000-000000000002","causationId":"10000000-0000-4000-8000-000000000009","traceId":"00000000000000000000000000000009","aggregateType":"Payment","aggregateId":"22222222-2222-4222-8222-222222222222","partitionKey":"22222222-2222-4222-8222-222222222222","payload":{"paymentId":"22222222-2222-4222-8222-222222222222","orderId":"11111111-1111-4111-8111-111111111111","status":"VOIDED"},"metadata":{"aggregateVersion":1,"dataClassification":"INTERNAL","replayed":false}}
+    OrderPreparationStarted:
+      name: OrderPreparationStarted
+      title: OrderPreparationStarted v1
+      summary: Warehouse preparation started for an authorized Order.
+      description: >
+        Version 1.0 canonical fact produced only by Warehouse Service.
+        Consumers: Order Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/OrderPreparationStartedEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: order-preparation-started-v1
+          summary: Synthetic OrderPreparationStarted example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000010
+            eventType: OrderPreparationStarted
+            eventVersion: '1.0'
+            correlationId: aaaaaaaa-0000-4000-8000-000000000001
+            traceId: '0000000000000000000000000000000a'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000010","eventType":"OrderPreparationStarted","eventVersion":"1.0","occurredAt":"2026-07-20T12:30:00Z","producer":"Warehouse Service","correlationId":"aaaaaaaa-0000-4000-8000-000000000001","causationId":"10000000-0000-4000-8000-000000000010","traceId":"0000000000000000000000000000000a","aggregateType":"Preparation","aggregateId":"33333333-3333-4333-8333-333333333333","partitionKey":"33333333-3333-4333-8333-333333333333","payload":{"preparationId":"33333333-3333-4333-8333-333333333333","orderId":"11111111-1111-4111-8111-111111111111","status":"PREPARING"},"metadata":{"aggregateVersion":1,"dataClassification":"INTERNAL","replayed":false}}
+    OrderPrepared:
+      name: OrderPrepared
+      title: OrderPrepared v1
+      summary: All OrderItems and packaging checks completed and preparation is READY.
+      description: >
+        Version 1.0 canonical fact produced only by Warehouse Service.
+        Consumers: Order Service, Delivery Service, Notification Adapter Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/OrderPreparedEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: order-prepared-v1
+          summary: Synthetic OrderPrepared example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000011
+            eventType: OrderPrepared
+            eventVersion: '1.0'
+            correlationId: aaaaaaaa-0000-4000-8000-000000000001
+            traceId: '0000000000000000000000000000000b'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000011","eventType":"OrderPrepared","eventVersion":"1.0","occurredAt":"2026-07-20T12:33:00Z","producer":"Warehouse Service","correlationId":"aaaaaaaa-0000-4000-8000-000000000001","causationId":"10000000-0000-4000-8000-000000000011","traceId":"0000000000000000000000000000000b","aggregateType":"Preparation","aggregateId":"33333333-3333-4333-8333-333333333333","partitionKey":"33333333-3333-4333-8333-333333333333","payload":{"preparationId":"33333333-3333-4333-8333-333333333333","orderId":"11111111-1111-4111-8111-111111111111","status":"READY"},"metadata":{"aggregateVersion":2,"dataClassification":"INTERNAL","replayed":false}}
+    WarehousePreparationFailed:
+      name: WarehousePreparationFailed
+      title: WarehousePreparationFailed v1
+      summary: Warehouse preparation stopped with an allow-listed failure reason.
+      description: >
+        Version 1.0 canonical fact produced only by Warehouse Service.
+        Consumers: Order Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/WarehousePreparationFailedEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: warehouse-preparation-failed-v1
+          summary: Synthetic WarehousePreparationFailed example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000012
+            eventType: WarehousePreparationFailed
+            eventVersion: '1.0'
+            correlationId: cccccccc-0000-4000-8000-000000000003
+            traceId: '0000000000000000000000000000000c'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000012","eventType":"WarehousePreparationFailed","eventVersion":"1.0","occurredAt":"2026-07-20T13:36:00Z","producer":"Warehouse Service","correlationId":"cccccccc-0000-4000-8000-000000000003","causationId":"10000000-0000-4000-8000-000000000012","traceId":"0000000000000000000000000000000c","aggregateType":"Preparation","aggregateId":"33333333-3333-4333-8333-333333333333","partitionKey":"33333333-3333-4333-8333-333333333333","payload":{"preparationId":"33333333-3333-4333-8333-333333333333","orderId":"11111111-1111-4111-8111-111111111111","status":"FAILED","failureReasonCategory":"OPERATIONAL_FAILURE"},"metadata":{"aggregateVersion":3,"dataClassification":"INTERNAL","replayed":false}}
+    WarehousePreparationCancelled:
+      name: WarehousePreparationCancelled
+      title: WarehousePreparationCancelled v1
+      summary: Eligible warehouse preparation work was cancelled.
+      description: >
+        Version 1.0 canonical fact produced only by Warehouse Service.
+        Consumers: Order Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/WarehousePreparationCancelledEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: warehouse-preparation-cancelled-v1
+          summary: Synthetic WarehousePreparationCancelled example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000013
+            eventType: WarehousePreparationCancelled
+            eventVersion: '1.0'
+            correlationId: bbbbbbbb-0000-4000-8000-000000000002
+            traceId: '0000000000000000000000000000000d'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000013","eventType":"WarehousePreparationCancelled","eventVersion":"1.0","occurredAt":"2026-07-20T13:39:00Z","producer":"Warehouse Service","correlationId":"bbbbbbbb-0000-4000-8000-000000000002","causationId":"10000000-0000-4000-8000-000000000013","traceId":"0000000000000000000000000000000d","aggregateType":"Preparation","aggregateId":"33333333-3333-4333-8333-333333333333","partitionKey":"33333333-3333-4333-8333-333333333333","payload":{"preparationId":"33333333-3333-4333-8333-333333333333","orderId":"11111111-1111-4111-8111-111111111111","status":"CANCELLED"},"metadata":{"aggregateVersion":4,"dataClassification":"INTERNAL","replayed":false}}
+    DeliveryCreated:
+      name: DeliveryCreated
+      title: DeliveryCreated v1
+      summary: Exactly one Delivery was created for a prepared Order.
+      description: >
+        Version 1.0 canonical fact produced only by Delivery Service.
+        Consumers: Assignment Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/DeliveryCreatedEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: delivery-created-v1
+          summary: Synthetic DeliveryCreated example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000014
+            eventType: DeliveryCreated
+            eventVersion: '1.0'
+            correlationId: aaaaaaaa-0000-4000-8000-000000000001
+            traceId: '0000000000000000000000000000000e'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000014","eventType":"DeliveryCreated","eventVersion":"1.0","occurredAt":"2026-07-20T13:42:00Z","producer":"Delivery Service","correlationId":"aaaaaaaa-0000-4000-8000-000000000001","causationId":"10000000-0000-4000-8000-000000000014","traceId":"0000000000000000000000000000000e","aggregateType":"Delivery","aggregateId":"44444444-4444-4444-8444-444444444444","partitionKey":"44444444-4444-4444-8444-444444444444","payload":{"deliveryId":"44444444-4444-4444-8444-444444444444","orderId":"11111111-1111-4111-8111-111111111111","status":"CREATED"},"metadata":{"aggregateVersion":5,"dataClassification":"INTERNAL","replayed":false}}
+    DeliveryPickedUp:
+      name: DeliveryPickedUp
+      title: DeliveryPickedUp v1
+      summary: Committed Courier received custody of the prepared Order.
+      description: >
+        Version 1.0 canonical fact produced only by Delivery Service.
+        Consumers: Order Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/DeliveryPickedUpEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: delivery-picked-up-v1
+          summary: Synthetic DeliveryPickedUp example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000015
+            eventType: DeliveryPickedUp
+            eventVersion: '1.0'
+            correlationId: aaaaaaaa-0000-4000-8000-000000000001
+            traceId: '0000000000000000000000000000000f'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000015","eventType":"DeliveryPickedUp","eventVersion":"1.0","occurredAt":"2026-07-20T13:45:00Z","producer":"Delivery Service","correlationId":"aaaaaaaa-0000-4000-8000-000000000001","causationId":"10000000-0000-4000-8000-000000000015","traceId":"0000000000000000000000000000000f","aggregateType":"Delivery","aggregateId":"44444444-4444-4444-8444-444444444444","partitionKey":"44444444-4444-4444-8444-444444444444","payload":{"deliveryId":"44444444-4444-4444-8444-444444444444","orderId":"11111111-1111-4111-8111-111111111111","assignmentId":"66666666-6666-4666-8666-666666666666","status":"PICKED_UP"},"metadata":{"aggregateVersion":6,"dataClassification":"INTERNAL","replayed":false}}
+    DeliveryDelivered:
+      name: DeliveryDelivered
+      title: DeliveryDelivered v1
+      summary: Committed Courier recorded handoff without Customer confirmation.
+      description: >
+        Version 1.0 canonical fact produced only by Delivery Service.
+        Consumers: Order Service, Notification Adapter Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/DeliveryDeliveredEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: delivery-delivered-v1
+          summary: Synthetic DeliveryDelivered example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000016
+            eventType: DeliveryDelivered
+            eventVersion: '1.0'
+            correlationId: aaaaaaaa-0000-4000-8000-000000000001
+            traceId: '00000000000000000000000000000010'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000016","eventType":"DeliveryDelivered","eventVersion":"1.0","occurredAt":"2026-07-20T13:48:00Z","producer":"Delivery Service","correlationId":"aaaaaaaa-0000-4000-8000-000000000001","causationId":"10000000-0000-4000-8000-000000000016","traceId":"00000000000000000000000000000010","aggregateType":"Delivery","aggregateId":"44444444-4444-4444-8444-444444444444","partitionKey":"44444444-4444-4444-8444-444444444444","payload":{"deliveryId":"44444444-4444-4444-8444-444444444444","orderId":"11111111-1111-4111-8111-111111111111","assignmentId":"66666666-6666-4666-8666-666666666666","status":"DELIVERED","evidenceReference":"synthetic-evidence-reference"},"metadata":{"aggregateVersion":7,"dataClassification":"INTERNAL","replayed":false}}
+    DeliveryConfirmed:
+      name: DeliveryConfirmed
+      title: DeliveryConfirmed v1
+      summary: Owning Customer or authorized Support Operator confirmed receipt.
+      description: >
+        Version 1.0 canonical fact produced only by Delivery Service.
+        Consumers: Notification Adapter Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/DeliveryConfirmedEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: delivery-confirmed-v1
+          summary: Synthetic DeliveryConfirmed example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000017
+            eventType: DeliveryConfirmed
+            eventVersion: '1.0'
+            correlationId: aaaaaaaa-0000-4000-8000-000000000001
+            traceId: '00000000000000000000000000000011'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000017","eventType":"DeliveryConfirmed","eventVersion":"1.0","occurredAt":"2026-07-20T13:51:00Z","producer":"Delivery Service","correlationId":"aaaaaaaa-0000-4000-8000-000000000001","causationId":"10000000-0000-4000-8000-000000000017","traceId":"00000000000000000000000000000011","aggregateType":"Delivery","aggregateId":"44444444-4444-4444-8444-444444444444","partitionKey":"44444444-4444-4444-8444-444444444444","payload":{"deliveryId":"44444444-4444-4444-8444-444444444444","orderId":"11111111-1111-4111-8111-111111111111","status":"CONFIRMED","evidenceReference":"synthetic-evidence-reference"},"metadata":{"aggregateVersion":8,"dataClassification":"INTERNAL","replayed":false}}
+    DeliveryCompleted:
+      name: DeliveryCompleted
+      title: DeliveryCompleted v1
+      summary: Delivery closed successfully after confirmation.
+      description: >
+        Version 1.0 canonical fact produced only by Delivery Service.
+        Consumers: Order Service, Courier Service, Notification Adapter Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/DeliveryCompletedEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: delivery-completed-v1
+          summary: Synthetic DeliveryCompleted example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000018
+            eventType: DeliveryCompleted
+            eventVersion: '1.0'
+            correlationId: aaaaaaaa-0000-4000-8000-000000000001
+            traceId: '00000000000000000000000000000012'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000018","eventType":"DeliveryCompleted","eventVersion":"1.0","occurredAt":"2026-07-20T13:54:00Z","producer":"Delivery Service","correlationId":"aaaaaaaa-0000-4000-8000-000000000001","causationId":"10000000-0000-4000-8000-000000000018","traceId":"00000000000000000000000000000012","aggregateType":"Delivery","aggregateId":"44444444-4444-4444-8444-444444444444","partitionKey":"44444444-4444-4444-8444-444444444444","payload":{"deliveryId":"44444444-4444-4444-8444-444444444444","orderId":"11111111-1111-4111-8111-111111111111","assignmentId":"66666666-6666-4666-8666-666666666666","status":"COMPLETED"},"metadata":{"aggregateVersion":1,"dataClassification":"INTERNAL","replayed":false}}
+    DeliveryFailed:
+      name: DeliveryFailed
+      title: DeliveryFailed v1
+      summary: Delivery could not continue normally and entered FAILED.
+      description: >
+        Version 1.0 canonical fact produced only by Delivery Service.
+        Consumers: Order Service, Courier Service, Notification Adapter Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/DeliveryFailedEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: delivery-failed-v1
+          summary: Synthetic DeliveryFailed example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000019
+            eventType: DeliveryFailed
+            eventVersion: '1.0'
+            correlationId: dddddddd-0000-4000-8000-000000000004
+            traceId: '00000000000000000000000000000013'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000019","eventType":"DeliveryFailed","eventVersion":"1.0","occurredAt":"2026-07-20T13:57:00Z","producer":"Delivery Service","correlationId":"dddddddd-0000-4000-8000-000000000004","causationId":"10000000-0000-4000-8000-000000000019","traceId":"00000000000000000000000000000013","aggregateType":"Delivery","aggregateId":"44444444-4444-4444-8444-444444444444","partitionKey":"44444444-4444-4444-8444-444444444444","payload":{"deliveryId":"44444444-4444-4444-8444-444444444444","orderId":"11111111-1111-4111-8111-111111111111","assignmentId":"66666666-6666-4666-8666-666666666666","status":"FAILED","failureReasonCategory":"OPERATIONAL_FAILURE"},"metadata":{"aggregateVersion":1,"dataClassification":"INTERNAL","replayed":false}}
+    DeliveryCancelled:
+      name: DeliveryCancelled
+      title: DeliveryCancelled v1
+      summary: Eligible Delivery was cancelled with custody rules preserved.
+      description: >
+        Version 1.0 canonical fact produced only by Delivery Service.
+        Consumers: Order Service, Courier Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/DeliveryCancelledEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: delivery-cancelled-v1
+          summary: Synthetic DeliveryCancelled example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000020
+            eventType: DeliveryCancelled
+            eventVersion: '1.0'
+            correlationId: bbbbbbbb-0000-4000-8000-000000000002
+            traceId: '00000000000000000000000000000014'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000020","eventType":"DeliveryCancelled","eventVersion":"1.0","occurredAt":"2026-07-20T13:00:00Z","producer":"Delivery Service","correlationId":"bbbbbbbb-0000-4000-8000-000000000002","causationId":"10000000-0000-4000-8000-000000000020","traceId":"00000000000000000000000000000014","aggregateType":"Delivery","aggregateId":"44444444-4444-4444-8444-444444444444","partitionKey":"44444444-4444-4444-8444-444444444444","payload":{"deliveryId":"44444444-4444-4444-8444-444444444444","orderId":"11111111-1111-4111-8111-111111111111","assignmentId":"66666666-6666-4666-8666-666666666666","status":"CANCELLED"},"metadata":{"aggregateVersion":2,"dataClassification":"INTERNAL","replayed":false}}
+    CourierAvailabilityChanged:
+      name: CourierAvailabilityChanged
+      title: CourierAvailabilityChanged v1
+      summary: Courier availability changed through an allowed Courier status transition.
+      description: >
+        Version 1.0 canonical fact produced only by Courier Service.
+        Consumers: Assignment Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/CourierAvailabilityChangedEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: courier-availability-changed-v1
+          summary: Synthetic CourierAvailabilityChanged example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000021
+            eventType: CourierAvailabilityChanged
+            eventVersion: '1.0'
+            correlationId: aaaaaaaa-0000-4000-8000-000000000001
+            traceId: '00000000000000000000000000000015'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000021","eventType":"CourierAvailabilityChanged","eventVersion":"1.0","occurredAt":"2026-07-20T13:03:00Z","producer":"Courier Service","correlationId":"aaaaaaaa-0000-4000-8000-000000000001","causationId":"10000000-0000-4000-8000-000000000021","traceId":"00000000000000000000000000000015","aggregateType":"Courier","aggregateId":"55555555-5555-4555-8555-555555555555","partitionKey":"55555555-5555-4555-8555-555555555555","payload":{"courierId":"55555555-5555-4555-8555-555555555555","status":"AVAILABLE"},"metadata":{"aggregateVersion":3,"dataClassification":"INTERNAL","replayed":false}}
+    CourierReserved:
+      name: CourierReserved
+      title: CourierReserved v1
+      summary: Courier was reserved for one Delivery before an Assignment offer.
+      description: >
+        Version 1.0 canonical fact produced only by Courier Service.
+        Consumers: Assignment Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/CourierReservedEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: courier-reserved-v1
+          summary: Synthetic CourierReserved example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000022
+            eventType: CourierReserved
+            eventVersion: '1.0'
+            correlationId: aaaaaaaa-0000-4000-8000-000000000001
+            traceId: '00000000000000000000000000000016'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000022","eventType":"CourierReserved","eventVersion":"1.0","occurredAt":"2026-07-20T13:06:00Z","producer":"Courier Service","correlationId":"aaaaaaaa-0000-4000-8000-000000000001","causationId":"10000000-0000-4000-8000-000000000022","traceId":"00000000000000000000000000000016","aggregateType":"Courier","aggregateId":"55555555-5555-4555-8555-555555555555","partitionKey":"55555555-5555-4555-8555-555555555555","payload":{"courierId":"55555555-5555-4555-8555-555555555555","deliveryId":"44444444-4444-4444-8444-444444444444","status":"RESERVED","reservationRequestId":"77777777-7777-4777-8777-777777777777"},"metadata":{"aggregateVersion":4,"dataClassification":"INTERNAL","replayed":false}}
+    CourierReservationRejected:
+      name: CourierReservationRejected
+      title: CourierReservationRejected v1
+      summary: Courier reservation request was rejected without creating an active Assignment.
+      description: >
+        Version 1.0 canonical fact produced only by Courier Service.
+        Consumers: Assignment Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/CourierReservationRejectedEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: courier-reservation-rejected-v1
+          summary: Synthetic CourierReservationRejected example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000023
+            eventType: CourierReservationRejected
+            eventVersion: '1.0'
+            correlationId: dddddddd-0000-4000-8000-000000000004
+            traceId: '00000000000000000000000000000017'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000023","eventType":"CourierReservationRejected","eventVersion":"1.0","occurredAt":"2026-07-20T13:09:00Z","producer":"Courier Service","correlationId":"dddddddd-0000-4000-8000-000000000004","causationId":"10000000-0000-4000-8000-000000000023","traceId":"00000000000000000000000000000017","aggregateType":"Courier","aggregateId":"55555555-5555-4555-8555-555555555555","partitionKey":"55555555-5555-4555-8555-555555555555","payload":{"courierId":"55555555-5555-4555-8555-555555555555","deliveryId":"44444444-4444-4444-8444-444444444444","reservationRequestId":"77777777-7777-4777-8777-777777777777","failureReasonCategory":"OPERATIONAL_FAILURE"},"metadata":{"aggregateVersion":5,"dataClassification":"INTERNAL","replayed":false}}
+    CourierReservationRequested:
+      name: CourierReservationRequested
+      title: CourierReservationRequested v1
+      summary: Assignment Service requested reservation of one eligible Courier for a Delivery.
+      description: >
+        Version 1.0 canonical fact produced only by Assignment Service.
+        Consumers: Courier Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/CourierReservationRequestedEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: courier-reservation-requested-v1
+          summary: Synthetic CourierReservationRequested example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000024
+            eventType: CourierReservationRequested
+            eventVersion: '1.0'
+            correlationId: aaaaaaaa-0000-4000-8000-000000000001
+            traceId: '00000000000000000000000000000018'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000024","eventType":"CourierReservationRequested","eventVersion":"1.0","occurredAt":"2026-07-20T14:12:00Z","producer":"Assignment Service","correlationId":"aaaaaaaa-0000-4000-8000-000000000001","causationId":"10000000-0000-4000-8000-000000000024","traceId":"00000000000000000000000000000018","aggregateType":"Assignment","aggregateId":"66666666-6666-4666-8666-666666666666","partitionKey":"66666666-6666-4666-8666-666666666666","payload":{"deliveryId":"44444444-4444-4444-8444-444444444444","courierId":"55555555-5555-4555-8555-555555555555","reservationRequestId":"77777777-7777-4777-8777-777777777777"},"metadata":{"aggregateVersion":6,"dataClassification":"INTERNAL","replayed":false}}
+    CourierAssigned:
+      name: CourierAssigned
+      title: CourierAssigned v1
+      summary: OFFERED Assignment was created after confirmed Courier reservation.
+      description: >
+        Version 1.0 canonical fact produced only by Assignment Service.
+        Consumers: Delivery Service, Notification Adapter Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/CourierAssignedEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: courier-assigned-v1
+          summary: Synthetic CourierAssigned example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000025
+            eventType: CourierAssigned
+            eventVersion: '1.0'
+            correlationId: aaaaaaaa-0000-4000-8000-000000000001
+            traceId: '00000000000000000000000000000019'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000025","eventType":"CourierAssigned","eventVersion":"1.0","occurredAt":"2026-07-20T14:15:00Z","producer":"Assignment Service","correlationId":"aaaaaaaa-0000-4000-8000-000000000001","causationId":"10000000-0000-4000-8000-000000000025","traceId":"00000000000000000000000000000019","aggregateType":"Assignment","aggregateId":"66666666-6666-4666-8666-666666666666","partitionKey":"66666666-6666-4666-8666-666666666666","payload":{"assignmentId":"66666666-6666-4666-8666-666666666666","deliveryId":"44444444-4444-4444-8444-444444444444","courierId":"55555555-5555-4555-8555-555555555555","status":"OFFERED","expiresAt":"2026-07-20T15:20:00Z","attemptNumber":1},"metadata":{"aggregateVersion":7,"dataClassification":"INTERNAL","replayed":false}}
+    AssignmentAccepted:
+      name: AssignmentAccepted
+      title: AssignmentAccepted v1
+      summary: Offered Courier accepted the Assignment before server-determined expiry.
+      description: >
+        Version 1.0 canonical fact produced only by Assignment Service.
+        Consumers: Delivery Service, Courier Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/AssignmentAcceptedEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: assignment-accepted-v1
+          summary: Synthetic AssignmentAccepted example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000026
+            eventType: AssignmentAccepted
+            eventVersion: '1.0'
+            correlationId: aaaaaaaa-0000-4000-8000-000000000001
+            traceId: '0000000000000000000000000000001a'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000026","eventType":"AssignmentAccepted","eventVersion":"1.0","occurredAt":"2026-07-20T14:18:00Z","producer":"Assignment Service","correlationId":"aaaaaaaa-0000-4000-8000-000000000001","causationId":"10000000-0000-4000-8000-000000000026","traceId":"0000000000000000000000000000001a","aggregateType":"Assignment","aggregateId":"66666666-6666-4666-8666-666666666666","partitionKey":"66666666-6666-4666-8666-666666666666","payload":{"assignmentId":"66666666-6666-4666-8666-666666666666","deliveryId":"44444444-4444-4444-8444-444444444444","courierId":"55555555-5555-4555-8555-555555555555","status":"ACCEPTED","respondedAt":"2026-07-20T15:16:00Z"},"metadata":{"aggregateVersion":8,"dataClassification":"INTERNAL","replayed":false}}
+    AssignmentDeclined:
+      name: AssignmentDeclined
+      title: AssignmentDeclined v1
+      summary: Offered Courier declined the Assignment with an allow-listed reason.
+      description: >
+        Version 1.0 canonical fact produced only by Assignment Service.
+        Consumers: Delivery Service, Courier Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/AssignmentDeclinedEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: assignment-declined-v1
+          summary: Synthetic AssignmentDeclined example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000027
+            eventType: AssignmentDeclined
+            eventVersion: '1.0'
+            correlationId: dddddddd-0000-4000-8000-000000000004
+            traceId: '0000000000000000000000000000001b'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000027","eventType":"AssignmentDeclined","eventVersion":"1.0","occurredAt":"2026-07-20T14:21:00Z","producer":"Assignment Service","correlationId":"dddddddd-0000-4000-8000-000000000004","causationId":"10000000-0000-4000-8000-000000000027","traceId":"0000000000000000000000000000001b","aggregateType":"Assignment","aggregateId":"66666666-6666-4666-8666-666666666666","partitionKey":"66666666-6666-4666-8666-666666666666","payload":{"assignmentId":"66666666-6666-4666-8666-666666666666","deliveryId":"44444444-4444-4444-8444-444444444444","courierId":"55555555-5555-4555-8555-555555555555","status":"DECLINED","failureReasonCategory":"OPERATIONAL_FAILURE"},"metadata":{"aggregateVersion":1,"dataClassification":"INTERNAL","replayed":false}}
+    AssignmentExpired:
+      name: AssignmentExpired
+      title: AssignmentExpired v1
+      summary: Assignment offer expired without timely acceptance.
+      description: >
+        Version 1.0 canonical fact produced only by Assignment Service.
+        Consumers: Delivery Service, Courier Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/AssignmentExpiredEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: assignment-expired-v1
+          summary: Synthetic AssignmentExpired example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000028
+            eventType: AssignmentExpired
+            eventVersion: '1.0'
+            correlationId: dddddddd-0000-4000-8000-000000000004
+            traceId: '0000000000000000000000000000001c'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000028","eventType":"AssignmentExpired","eventVersion":"1.0","occurredAt":"2026-07-20T14:24:00Z","producer":"Assignment Service","correlationId":"dddddddd-0000-4000-8000-000000000004","causationId":"10000000-0000-4000-8000-000000000028","traceId":"0000000000000000000000000000001c","aggregateType":"Assignment","aggregateId":"66666666-6666-4666-8666-666666666666","partitionKey":"66666666-6666-4666-8666-666666666666","payload":{"assignmentId":"66666666-6666-4666-8666-666666666666","deliveryId":"44444444-4444-4444-8444-444444444444","courierId":"55555555-5555-4555-8555-555555555555","status":"EXPIRED","expiresAt":"2026-07-20T15:20:00Z"},"metadata":{"aggregateVersion":1,"dataClassification":"INTERNAL","replayed":false}}
+    AssignmentFailed:
+      name: AssignmentFailed
+      title: AssignmentFailed v1
+      summary: Accepted Assignment or assignment attempt could not continue.
+      description: >
+        Version 1.0 canonical fact produced only by Assignment Service.
+        Consumers: Delivery Service, Courier Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/AssignmentFailedEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: assignment-failed-v1
+          summary: Synthetic AssignmentFailed example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000029
+            eventType: AssignmentFailed
+            eventVersion: '1.0'
+            correlationId: dddddddd-0000-4000-8000-000000000004
+            traceId: '0000000000000000000000000000001d'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000029","eventType":"AssignmentFailed","eventVersion":"1.0","occurredAt":"2026-07-20T14:27:00Z","producer":"Assignment Service","correlationId":"dddddddd-0000-4000-8000-000000000004","causationId":"10000000-0000-4000-8000-000000000029","traceId":"0000000000000000000000000000001d","aggregateType":"Assignment","aggregateId":"66666666-6666-4666-8666-666666666666","partitionKey":"66666666-6666-4666-8666-666666666666","payload":{"assignmentId":"66666666-6666-4666-8666-666666666666","deliveryId":"44444444-4444-4444-8444-444444444444","courierId":"55555555-5555-4555-8555-555555555555","status":"FAILED","failureReasonCategory":"OPERATIONAL_FAILURE"},"metadata":{"aggregateVersion":2,"dataClassification":"INTERNAL","replayed":false}}
+    AssignmentCancelled:
+      name: AssignmentCancelled
+      title: AssignmentCancelled v1
+      summary: Eligible Assignment was cancelled by the owning workflow.
+      description: >
+        Version 1.0 canonical fact produced only by Assignment Service.
+        Consumers: Delivery Service, Courier Service.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/AssignmentCancelledEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: assignment-cancelled-v1
+          summary: Synthetic AssignmentCancelled example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000030
+            eventType: AssignmentCancelled
+            eventVersion: '1.0'
+            correlationId: bbbbbbbb-0000-4000-8000-000000000002
+            traceId: '0000000000000000000000000000001e'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000030","eventType":"AssignmentCancelled","eventVersion":"1.0","occurredAt":"2026-07-20T14:30:00Z","producer":"Assignment Service","correlationId":"bbbbbbbb-0000-4000-8000-000000000002","causationId":"10000000-0000-4000-8000-000000000030","traceId":"0000000000000000000000000000001e","aggregateType":"Assignment","aggregateId":"66666666-6666-4666-8666-666666666666","partitionKey":"66666666-6666-4666-8666-666666666666","payload":{"assignmentId":"66666666-6666-4666-8666-666666666666","deliveryId":"44444444-4444-4444-8444-444444444444","courierId":"55555555-5555-4555-8555-555555555555","status":"CANCELLED"},"metadata":{"aggregateVersion":3,"dataClassification":"INTERNAL","replayed":false}}
+    NotificationDeliveryFailed:
+      name: NotificationDeliveryFailed
+      title: NotificationDeliveryFailed v1
+      summary: Notification Service did not deliver a requested notification after applicable processing.
+      description: >
+        Version 1.0 canonical fact produced only by Notification Adapter Service.
+        Consumers: none required by the current service catalog.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/NotificationDeliveryFailedEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: notification-delivery-failed-v1
+          summary: Synthetic NotificationDeliveryFailed example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000031
+            eventType: NotificationDeliveryFailed
+            eventVersion: '1.0'
+            correlationId: cccccccc-0000-4000-8000-000000000003
+            traceId: '0000000000000000000000000000001f'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000031","eventType":"NotificationDeliveryFailed","eventVersion":"1.0","occurredAt":"2026-07-20T14:33:00Z","producer":"Notification Adapter Service","correlationId":"cccccccc-0000-4000-8000-000000000003","causationId":"10000000-0000-4000-8000-000000000031","traceId":"0000000000000000000000000000001f","aggregateType":"NotificationAttempt","aggregateId":"88888888-8888-4888-8888-888888888888","partitionKey":"88888888-8888-4888-8888-888888888888","payload":{"notificationAttemptId":"88888888-8888-4888-8888-888888888888","sourceEventId":"99999999-9999-4999-8999-999999999999","failureCode":"PROVIDER_UNAVAILABLE","retryable":true},"metadata":{"aggregateVersion":4,"dataClassification":"INTERNAL","replayed":false}}
+    MapLookupFailed:
+      name: MapLookupFailed
+      title: MapLookupFailed v1
+      summary: Operationally material Map Provider lookup failed without fabricating map data.
+      description: >
+        Version 1.0 canonical fact produced only by Map Adapter Service.
+        Consumers: none required by the current service catalog.
+      contentType: application/json
+      x-schema-format: application/vnd.aai.asyncapi+json;version=3.0.0
+      headers:
+        $ref: '#/components/schemas/EventHeaders'
+      payload:
+        $ref: '#/components/schemas/MapLookupFailedEvent'
+      correlationId:
+        $ref: '#/components/correlationIds/CorrelationId'
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: aggregateId used as the Kafka partition key.
+          bindingVersion: '0.5.0'
+      examples:
+        - name: map-lookup-failed-v1
+          summary: Synthetic MapLookupFailed example.
+          headers:
+            eventId: 00000000-0000-4000-8000-000000000032
+            eventType: MapLookupFailed
+            eventVersion: '1.0'
+            correlationId: dddddddd-0000-4000-8000-000000000004
+            traceId: '00000000000000000000000000000020'
+          payload: {"eventId":"00000000-0000-4000-8000-000000000032","eventType":"MapLookupFailed","eventVersion":"1.0","occurredAt":"2026-07-20T14:36:00Z","producer":"Map Adapter Service","correlationId":"dddddddd-0000-4000-8000-000000000004","causationId":"10000000-0000-4000-8000-000000000032","traceId":"00000000000000000000000000000020","aggregateType":"MapLookup","aggregateId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","partitionKey":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","payload":{"mapLookupId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","lookupType":"ROUTE_ESTIMATE","failureCode":"PROVIDER_UNAVAILABLE","retryable":true},"metadata":{"aggregateVersion":5,"dataClassification":"INTERNAL","replayed":false}}

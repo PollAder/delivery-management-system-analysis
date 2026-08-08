@@ -1,0 +1,38 @@
+@baseUrl = http://localhost:8080
+@accessToken = synthetic-access-token
+@orderId = 7643317e-0d58-4a4f-8b2e-77dce68c1031
+@customerId = 16ec3fd8-f70e-4592-a9ef-22106e5c4f4a
+@correlationId = 62db2067-bb2c-4f20-a8e4-cbf30e77939e
+@idempotencyKey = order-create-retry-20260808-01
+
+### First idempotent command — expect 201 (createOrder)
+POST {{baseUrl}}/v1/orders
+Authorization: Bearer {{accessToken}}
+X-Request-ID: a0f82695-c66a-4584-acbd-4fce799211b7
+X-Correlation-ID: {{correlationId}}
+Idempotency-Key: {{idempotencyKey}}
+Content-Type: application/json
+
+{"customerId":"{{customerId}}","address":{"countryCode":"RU","region":"Moscow","city":"Moscow","streetLine1":"Tverskaya Street 12","postalCode":"125009"},"orderItems":[{"externalProductReference":"SKU-74291","displayDescription":"Wireless keyboard","quantity":1}],"fulfillmentAmount":{"amount":"6490.00","currency":"RUB"}}
+
+### Exact retry — expect original outcome and no second business effect (createOrder)
+POST {{baseUrl}}/v1/orders
+Authorization: Bearer {{accessToken}}
+X-Request-ID: f8019fb0-2c65-4cad-a738-bc46e5a03869
+X-Correlation-ID: {{correlationId}}
+Idempotency-Key: {{idempotencyKey}}
+Content-Type: application/json
+
+{"customerId":"{{customerId}}","address":{"countryCode":"RU","region":"Moscow","city":"Moscow","streetLine1":"Tverskaya Street 12","postalCode":"125009"},"orderItems":[{"externalProductReference":"SKU-74291","displayDescription":"Wireless keyboard","quantity":1}],"fulfillmentAmount":{"amount":"6490.00","currency":"RUB"}}
+
+### Stale aggregate version — expect 412 Precondition Failed (requestOrderCancellation)
+POST {{baseUrl}}/v1/orders/{{orderId}}/cancellations
+Authorization: Bearer {{accessToken}}
+X-Request-ID: fea5eafa-6177-48a9-a3a7-b5ebdd5426c2
+X-Correlation-ID: {{correlationId}}
+Idempotency-Key: stale-cancel-demo-20260808-01
+If-Match: "1"
+Content-Type: application/json
+
+{"reasonCategory":"CUSTOMER_REQUEST","explanation":"Synthetic stale-version example"}
+

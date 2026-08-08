@@ -1,0 +1,67 @@
+@startuml
+title Delivery Management System - Conceptual ERD
+left to right direction
+hide methods
+hide stereotypes
+skinparam shadowing false
+skinparam linetype ortho
+skinparam packageStyle rectangle
+skinparam class {
+  BackgroundColor #F8FAFC
+  BorderColor #334155
+  ArrowColor #475569
+  FontColor #0F172A
+}
+
+package "Order Service\nOrder aggregate boundary" as OS #E0F2FE {
+  entity "Customer" as C
+  entity "Address" as A
+  entity "Order" as O
+  entity "OrderItem" as OI
+  entity "Order History" as OH
+}
+package "Payment Service\nPayment aggregate boundary" as PS #F3E8FF {
+  entity "Payment" as P
+  entity "Payment History" as PH
+}
+package "Warehouse Service\nPreparation aggregate boundary" as WS #FEF3C7 {
+  entity "Warehouse preparation state" as W
+  entity "Preparation History" as WH
+}
+package "Delivery Service\nDelivery aggregate boundary" as DS #DCFCE7 {
+  entity "Delivery" as D
+  entity "Delivery History" as DH
+}
+package "Courier Service\nCourier aggregate boundary" as CS #FFE4E6 {
+  entity "Courier" as C0
+  entity "Courier History" as CH
+}
+package "Assignment Service\nAssignment aggregate boundary" as AS #EDE9FE {
+  entity "Assignment" as ASN
+  entity "Assignment History" as AH
+}
+
+C ||--o{ A : owns
+C ||--o{ O : creates
+O ||--|{ OI : contains immutable snapshots
+O ||--o{ OH : has immutable evidence
+P ||--o{ PH : has immutable evidence
+W ||--o{ WH : has immutable evidence
+D ||--o{ DH : has immutable evidence
+C0 ||--o{ CH : has immutable evidence
+ASN ||--o{ AH : has immutable evidence
+
+O ||..|| P : one Payment in current scope
+O ||..|| W : one preparation state
+O ||..|| D : one Delivery in current scope
+D ||..o{ ASN : sequential Assignments
+C0 ||..o{ ASN : receives Assignments
+
+legend bottom
+  Solid relationship = association within one owning service.
+  Dashed relationship = business relationship across service ownership boundaries.
+  Warehouse preparation state is OpenSpec-defined operational information,
+  not a separately named canonical core business entity.
+  Technical persistence tables and SQL attributes are intentionally omitted.
+endlegend
+@enduml

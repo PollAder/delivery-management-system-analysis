@@ -1,0 +1,50 @@
+@startuml
+title Payment Service - C4 Component View
+left to right direction
+skinparam shadowing false
+skinparam linetype ortho
+skinparam componentStyle rectangle
+
+' OpenSpec: microservices Payment Service, integrations Payment Provider
+' OpenAPI: listPayments, getPayment, reconcilePayment
+' AsyncAPI: OrderCreated, OrderCancellationRequested, PaymentAuthorizationPending, PaymentAuthorized, PaymentAuthorizationFailed, PaymentAuthorizationVoidPending, PaymentAuthorizationVoided
+' DB schema: payment_service
+' BR: BR-002, BR-003, BR-022, BR-023, BR-029, BR-036
+' ADR: ADR-007, ADR-011, ADR-012, ADR-014
+
+package "Payment Service" {
+  component "REST Interface\nSupport queries and reconciliation command" as api
+  component "Authorization Processing\nSingle protected authorization" as authorization
+  component "Payment State Management\nCanonical transitions and History" as state
+  component "Provider Adapter\nAuthorization, status query, and void" as provider_adapter
+  component "Reconciliation\nUnknown/mismatched result handling" as reconciliation
+  component "Idempotency and Concurrency\nProvider and command identities; versions" as safety
+  component "Event Consumer and Inbox\nOrder facts and deduplication" as consumer
+  component "Outbox Publishing\nOwned Payment facts" as outbox
+  component "Persistence and History" as persistence
+}
+database "payment_service\nPostgreSQL" as db
+queue "Kafka" as kafka
+rectangle "Payment Provider" as provider
+actor "Support Operator" as support
+
+support --> api : REST
+api --> reconciliation : Controlled reconciliation
+kafka ..> consumer : OrderCreated / cancellation request
+consumer --> authorization : Start or compensate Payment
+authorization --> safety : Enforce single authorization
+authorization --> provider_adapter : Request authorization/void
+reconciliation --> provider_adapter : Query provider outcome
+provider_adapter --> provider : Documented external integration
+authorization --> state : Apply definitive result
+reconciliation --> state : Apply only definitive matching result
+state --> persistence : Persist Payment and History
+safety --> persistence : Safety records
+persistence --> db : Exclusive schema access
+state --> outbox : Record publication intent
+outbox ..> kafka : Payment lifecycle events
+
+note bottom of reconciliation
+Provider-query reconciliation only. No callback API or manual-review Payment status is invented.
+end note
+@enduml

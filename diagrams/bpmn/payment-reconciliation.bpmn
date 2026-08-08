@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_PaymentReconciliation" targetNamespace="https://example.invalid/dms/bpmn/PaymentReconciliation" exporter="Codex" exporterVersion="1.0">
+  <bpmn:collaboration id="Collaboration_PaymentReconciliation">
+    <bpmn:participant id="Participant_PaymentReconciliation" name="Delivery Management System" processRef="Process_PaymentReconciliation"/>
+    <bpmn:participant id="Participant_Support" name="Support Operator"/>
+    <bpmn:participant id="Participant_ReconProvider" name="External Payment Provider"/>
+    <bpmn:messageFlow id="Message_PR_Trigger" name="OpenAPI reconcilePayment" sourceRef="Participant_Support" targetRef="Start_Recon"/>
+    <bpmn:messageFlow id="Message_PR_Query" name="Documented provider status query" sourceRef="Task_QueryProvider" targetRef="Participant_ReconProvider"/>
+  </bpmn:collaboration>
+  <bpmn:process id="Process_PaymentReconciliation" name="Payment reconciliation" isExecutable="false">
+    <bpmn:documentation>BP-005. Query-based reconciliation only; provider callbacks are not assumed. Unresolved Payment remains PENDING.</bpmn:documentation>
+    <bpmn:laneSet id="LaneSet_PaymentReconciliation">
+      <bpmn:lane id="Lane_ReconControl" name="Payment Processing">
+        <bpmn:flowNodeRef>Start_Recon</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_StartRecon</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_QueryProvider</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_Result</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_ValidateMatch</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_Match</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_AuthorizeRecovered</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_RejectConfirmed</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_RecordMismatch</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_ReconRecovery" name="Support and Operations">
+        <bpmn:flowNodeRef>Task_ScheduleRetry</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_Limit</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Review</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_Authorized</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_Rejected</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_Unresolved</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Start_Recon" name="Reconciliation triggered">
+      <bpmn:documentation>OpenAPI reconcilePayment or scheduled BP-005 trigger.</bpmn:documentation>
+      <bpmn:messageEventDefinition id="MessageEventDefinition_Start_Recon"/>
+    </bpmn:startEvent>
+    <bpmn:serviceTask id="Task_StartRecon" name="Start reconciliation">
+      <bpmn:documentation>Payment remains PENDING. BR-002, BR-022, BR-036.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:sendTask id="Task_QueryProvider" name="Query payment status">
+      <bpmn:documentation>Documented Payment Provider reconciliation query.</bpmn:documentation>
+    </bpmn:sendTask>
+    <bpmn:exclusiveGateway id="Gateway_Result" name="Is the result definitive?" gatewayDirection="Diverging">
+      <bpmn:documentation>BR-022.</bpmn:documentation>
+    </bpmn:exclusiveGateway>
+    <bpmn:businessRuleTask id="Task_ValidateMatch" name="Validate provider result">
+      <bpmn:documentation>Validate Order reference, amount, currency, and provider identity.</bpmn:documentation>
+    </bpmn:businessRuleTask>
+    <bpmn:exclusiveGateway id="Gateway_Match" name="Does the result match?" gatewayDirection="Diverging">
+      <bpmn:documentation>BR-002, BR-022.</bpmn:documentation>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="Task_AuthorizeRecovered" name="Record recovered authorization">
+      <bpmn:documentation>PENDING -&gt; AUTHORIZED; PaymentAuthorized v1.0.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="Task_RejectConfirmed" name="Record confirmed rejection">
+      <bpmn:documentation>PENDING -&gt; FAILED; PaymentAuthorizationFailed v1.0.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="Task_RecordMismatch" name="Record payment mismatch">
+      <bpmn:documentation>Retain PENDING; protected discrepancy evidence.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="Task_ScheduleRetry" name="Schedule repeated reconciliation">
+      <bpmn:documentation>Bounded retry with visible unresolved state.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="Gateway_Limit" name="Is retry still allowed?" gatewayDirection="Diverging">
+      <bpmn:documentation>Operational limit; no invented numeric threshold.</bpmn:documentation>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="Task_Review" name="Review unresolved payment">
+      <bpmn:documentation>BP-004 Support review; no manual-review Payment status.</bpmn:documentation>
+    </bpmn:userTask>
+    <bpmn:endEvent id="End_Authorized" name="Payment authorized">
+      <bpmn:documentation>Payment AUTHORIZED.</bpmn:documentation>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="End_Rejected" name="Payment rejected">
+      <bpmn:documentation>Payment FAILED.</bpmn:documentation>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="End_Unresolved" name="Payment remains unresolved">
+      <bpmn:documentation>Payment remains PENDING and visible.</bpmn:documentation>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_PR_1" sourceRef="Start_Recon" targetRef="Task_StartRecon"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_PR_2" sourceRef="Task_StartRecon" targetRef="Task_QueryProvider"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_PR_3" sourceRef="Task_QueryProvider" targetRef="Gateway_Result"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_PR_4" sourceRef="Gateway_Result" targetRef="Task_ValidateMatch" name="Yes">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">definitive</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_PR_5" sourceRef="Gateway_Result" targetRef="Task_ScheduleRetry" name="No or delayed">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">unknown</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_PR_6" sourceRef="Task_ValidateMatch" targetRef="Gateway_Match"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_PR_7" sourceRef="Gateway_Match" targetRef="Task_AuthorizeRecovered" name="Authorized and matching">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">authorized</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_PR_8" sourceRef="Gateway_Match" targetRef="Task_RejectConfirmed" name="Rejected and matching">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">rejected</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_PR_9" sourceRef="Gateway_Match" targetRef="Task_RecordMismatch" name="Mismatch">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">mismatch</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_PR_10" sourceRef="Task_AuthorizeRecovered" targetRef="End_Authorized"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_PR_11" sourceRef="Task_RejectConfirmed" targetRef="End_Rejected"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_PR_12" sourceRef="Task_RecordMismatch" targetRef="Task_Review"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_PR_13" sourceRef="Task_ScheduleRetry" targetRef="Gateway_Limit"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_PR_14" sourceRef="Gateway_Limit" targetRef="Task_QueryProvider" name="Yes">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">within limit</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_PR_15" sourceRef="Gateway_Limit" targetRef="Task_Review" name="No">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">exhausted</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_PR_16" sourceRef="Task_Review" targetRef="End_Unresolved"></bpmn:sequenceFlow>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_PaymentReconciliation">
+    <bpmndi:BPMNPlane id="BPMNPlane_PaymentReconciliation" bpmnElement="Collaboration_PaymentReconciliation">
+      <bpmndi:BPMNShape id="Participant_PaymentReconciliation_di" bpmnElement="Participant_PaymentReconciliation" isHorizontal="true"><dc:Bounds x="60" y="80" width="2200" height="420"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_ReconControl_di" bpmnElement="Lane_ReconControl" isHorizontal="true"><dc:Bounds x="90" y="80" width="2170" height="210"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_ReconRecovery_di" bpmnElement="Lane_ReconRecovery" isHorizontal="true"><dc:Bounds x="90" y="290" width="2170" height="210"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_Support_di" bpmnElement="Participant_Support" isHorizontal="true"><dc:Bounds x="60" y="540" width="2200" height="80"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_ReconProvider_di" bpmnElement="Participant_ReconProvider" isHorizontal="true"><dc:Bounds x="60" y="640" width="2200" height="80"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Start_Recon_di" bpmnElement="Start_Recon"><dc:Bounds x="120" y="115" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_StartRecon_di" bpmnElement="Task_StartRecon"><dc:Bounds x="230" y="105" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_QueryProvider_di" bpmnElement="Task_QueryProvider"><dc:Bounds x="390" y="105" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Result_di" bpmnElement="Gateway_Result" isMarkerVisible="true"><dc:Bounds x="560" y="115" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_ValidateMatch_di" bpmnElement="Task_ValidateMatch"><dc:Bounds x="690" y="105" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Match_di" bpmnElement="Gateway_Match" isMarkerVisible="true"><dc:Bounds x="850" y="115" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_AuthorizeRecovered_di" bpmnElement="Task_AuthorizeRecovered"><dc:Bounds x="980" y="90" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_RejectConfirmed_di" bpmnElement="Task_RejectConfirmed"><dc:Bounds x="980" y="165" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_RecordMismatch_di" bpmnElement="Task_RecordMismatch"><dc:Bounds x="980" y="240" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_ScheduleRetry_di" bpmnElement="Task_ScheduleRetry"><dc:Bounds x="680" y="310" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Limit_di" bpmnElement="Gateway_Limit" isMarkerVisible="true"><dc:Bounds x="850" y="320" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Review_di" bpmnElement="Task_Review"><dc:Bounds x="1020" y="315" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Authorized_di" bpmnElement="End_Authorized"><dc:Bounds x="1190" y="100" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Rejected_di" bpmnElement="End_Rejected"><dc:Bounds x="1190" y="175" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Unresolved_di" bpmnElement="End_Unresolved"><dc:Bounds x="1190" y="325" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_PR_1_di" bpmnElement="Flow_PR_1"><di:waypoint x="145" y="140"/><di:waypoint x="295" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_PR_2_di" bpmnElement="Flow_PR_2"><di:waypoint x="295" y="140"/><di:waypoint x="455" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_PR_3_di" bpmnElement="Flow_PR_3"><di:waypoint x="455" y="140"/><di:waypoint x="585" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_PR_4_di" bpmnElement="Flow_PR_4"><di:waypoint x="585" y="140"/><di:waypoint x="755" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_PR_5_di" bpmnElement="Flow_PR_5"><di:waypoint x="585" y="140"/><di:waypoint x="745" y="345"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_PR_6_di" bpmnElement="Flow_PR_6"><di:waypoint x="755" y="140"/><di:waypoint x="875" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_PR_7_di" bpmnElement="Flow_PR_7"><di:waypoint x="875" y="140"/><di:waypoint x="1045" y="125"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_PR_8_di" bpmnElement="Flow_PR_8"><di:waypoint x="875" y="140"/><di:waypoint x="1045" y="200"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_PR_9_di" bpmnElement="Flow_PR_9"><di:waypoint x="875" y="140"/><di:waypoint x="1045" y="275"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_PR_10_di" bpmnElement="Flow_PR_10"><di:waypoint x="1045" y="125"/><di:waypoint x="1215" y="125"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_PR_11_di" bpmnElement="Flow_PR_11"><di:waypoint x="1045" y="200"/><di:waypoint x="1215" y="200"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_PR_12_di" bpmnElement="Flow_PR_12"><di:waypoint x="1045" y="275"/><di:waypoint x="1085" y="350"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_PR_13_di" bpmnElement="Flow_PR_13"><di:waypoint x="745" y="345"/><di:waypoint x="875" y="345"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_PR_14_di" bpmnElement="Flow_PR_14"><di:waypoint x="875" y="345"/><di:waypoint x="455" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_PR_15_di" bpmnElement="Flow_PR_15"><di:waypoint x="875" y="345"/><di:waypoint x="1085" y="350"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_PR_16_di" bpmnElement="Flow_PR_16"><di:waypoint x="1085" y="350"/><di:waypoint x="1215" y="350"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Message_PR_Trigger_di" bpmnElement="Message_PR_Trigger"><di:waypoint x="160" y="580"/><di:waypoint x="145" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Message_PR_Query_di" bpmnElement="Message_PR_Query"><di:waypoint x="455" y="140"/><di:waypoint x="160" y="680"/></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

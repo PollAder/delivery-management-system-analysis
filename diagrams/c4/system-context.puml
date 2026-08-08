@@ -1,0 +1,50 @@
+@startuml
+title Delivery Management System - C4 System Context
+left to right direction
+skinparam shadowing false
+skinparam linetype ortho
+skinparam rectangle {
+  BackgroundColor #E0F2FE
+  BorderColor #0369A1
+  FontColor #0F172A
+}
+skinparam actor {
+  BackgroundColor #FEF3C7
+  BorderColor #A16207
+  FontColor #0F172A
+}
+
+' OpenSpec: project, glossary, stakeholders, architecture, integrations, security
+' ADR: ADR-001, ADR-003, ADR-016
+
+actor Customer as customer
+actor Courier as courier
+actor "Warehouse Employee" as warehouse_employee
+actor "Support Operator" as support
+actor Administrator as administrator
+
+rectangle "Delivery Management System\nCoordinates Order authorization, preparation,\nCourier assignment, Delivery, confirmation,\nand controlled operational recovery" as dms #BAE6FD
+
+rectangle "Upstream commerce channel\nAuthenticates the Customer and transports\nOrder intent and fulfillment amount" as commerce #F1F5F9
+rectangle "Trusted Identity Provider\nStandards-based authentication\nProduct/approach not specified" as identity #F1F5F9
+rectangle "Payment Provider\nReturns authoritative authorization\nand void outcomes" as payment_provider #F1F5F9
+rectangle "Notification Service\nDelivers Customer and Courier messages" as notification #F1F5F9
+rectangle "Map Provider\nSupplies geocoding and route estimates" as map_provider #F1F5F9
+
+customer --> commerce : Submits delivery intent
+commerce --> dms : Places and manages Orders
+customer --> dms : Tracks Orders and confirms Delivery
+courier --> dms : Manages availability and responds to Assignments
+warehouse_employee --> dms : Prepares authorized Orders
+support --> dms : Investigates and performs authorized recovery
+administrator --> dms : Governs access and operational configuration
+identity --> dms : Establishes trusted human/workload identity
+dms --> payment_provider : Requests Payment authorization, reconciliation, and voiding
+dms --> notification : Requests business notifications
+dms --> map_provider : Requests Address and route information
+
+legend bottom
+  C4 Level 1: people, the Delivery Management System, and documented external systems only.
+  Relationships describe business interaction; internal microservices are intentionally hidden.
+endlegend
+@enduml

@@ -1,0 +1,49 @@
+@startuml
+title Assignment Service - C4 Component View
+left to right direction
+skinparam shadowing false
+skinparam linetype ortho
+skinparam componentStyle rectangle
+
+' OpenSpec: microservices Assignment Service, domain-model Assignment
+' OpenAPI: listAssignments, getAssignment, acceptAssignment, declineAssignment
+' AsyncAPI: DeliveryCreated, CourierAvailabilityChanged, CourierReserved, CourierReservationRejected, OrderCancellationRequested, CourierReservationRequested, CourierAssigned, AssignmentAccepted, AssignmentDeclined, AssignmentExpired, AssignmentFailed, AssignmentCancelled
+' DB schema: assignment_service
+' BR: BR-010, BR-011, BR-012, BR-013, BR-024, BR-025, BR-029, BR-035
+' ADR: ADR-010, ADR-011, ADR-012, ADR-014
+
+package "Assignment Service" {
+  component "REST Interface\nAssignment queries and Courier responses" as api
+  component "Candidate Selection\nEligibility projection and authoritative query" as selection
+  component "Reservation Coordination\nRequest and validate Courier reservation" as reservation
+  component "Offer and Response Management\nOFFERED, acceptance, decline, expiry" as offer
+  component "Reassignment and Exhaustion\nClose prior attempt before next candidate" as recovery
+  component "Idempotency and Concurrency\nAcceptance/expiry serialization" as safety
+  component "Event Consumer and Inbox" as consumer
+  component "Outbox Publishing\nOwned Assignment facts" as outbox
+  component "Persistence and History" as persistence
+}
+actor Courier as courier_actor
+rectangle "Courier Service" as courier
+rectangle "Map Adapter Service" as map
+database "assignment_service\nPostgreSQL" as db
+queue "Kafka" as kafka
+
+courier_actor --> api : REST
+api --> offer : Accept/decline command
+kafka ..> consumer : Delivery, Courier, reservation, cancellation facts
+consumer --> selection : Start/retry assignment
+selection --> courier : REST - candidate query
+selection --> map : REST - route estimate
+selection --> reservation : Candidate chosen
+reservation --> outbox : Reservation request fact
+consumer --> offer : Confirmed reservation / cancellation
+offer --> safety : Idempotency / If-Match / server-time expiry
+offer --> recovery : Decline, expiry, or failure
+recovery --> selection : Next bounded attempt
+offer --> persistence : Persist Assignment and History
+safety --> persistence : Safety records
+persistence --> db : Exclusive schema access
+offer --> outbox : Assignment outcome facts
+outbox ..> kafka : Assignment lifecycle events
+@enduml

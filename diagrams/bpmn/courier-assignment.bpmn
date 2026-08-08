@@ -1,0 +1,187 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_CourierAssignment" targetNamespace="https://example.invalid/dms/bpmn/CourierAssignment" exporter="Codex" exporterVersion="1.0">
+  <bpmn:collaboration id="Collaboration_CourierAssignment">
+    <bpmn:participant id="Participant_CourierAssignment" name="Delivery Management System" processRef="Process_CourierAssignment"/>
+    <bpmn:participant id="Participant_Courier" name="Courier"/>
+    <bpmn:messageFlow id="Message_CA_Offer" name="Assignment offer" sourceRef="Task_SendOffer" targetRef="Participant_Courier"/>
+    <bpmn:messageFlow id="Message_CA_Accept" name="OpenAPI acceptAssignment" sourceRef="Participant_Courier" targetRef="Task_AcceptOffer"/>
+    <bpmn:messageFlow id="Message_CA_Decline" name="OpenAPI declineAssignment" sourceRef="Participant_Courier" targetRef="Task_RejectOffer"/>
+  </bpmn:collaboration>
+  <bpmn:process id="Process_CourierAssignment" name="Courier assignment" isExecutable="false">
+    <bpmn:documentation>BP-003. One active reservation and one active Assignment; acceptance competes with server-time expiry.</bpmn:documentation>
+    <bpmn:laneSet id="LaneSet_CourierAssignment">
+      <bpmn:lane id="Lane_AssignDelivery" name="Delivery Management">
+        <bpmn:flowNodeRef>Start_Assign</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_Assigned</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_AssignFailed</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_AssignService" name="Courier Assignment">
+        <bpmn:flowNodeRef>Task_Select</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_Candidate</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_RequestReserve</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_Reserved</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_CreateOffer</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_SendOffer</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_Response</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Release</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Next</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_Exhausted</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Escalate</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_AssignCourier" name="Courier Management">
+        <bpmn:flowNodeRef>Task_ValidateCourier</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Reserve</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Boundary_OfferTimeout</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_AcceptOffer</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_RejectOffer</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Start_Assign" name="Delivery ready for assignment">
+      <bpmn:documentation>AsyncAPI DeliveryCreated v1.0.</bpmn:documentation>
+    </bpmn:startEvent>
+    <bpmn:serviceTask id="Task_Select" name="Select courier candidate">
+      <bpmn:documentation>BR-011, BR-035.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="Gateway_Candidate" name="Is a candidate available?" gatewayDirection="Diverging">
+      <bpmn:documentation>BR-011.</bpmn:documentation>
+    </bpmn:exclusiveGateway>
+    <bpmn:businessRuleTask id="Task_ValidateCourier" name="Validate availability">
+      <bpmn:documentation>Courier must be AVAILABLE and uncommitted. BR-011.</bpmn:documentation>
+    </bpmn:businessRuleTask>
+    <bpmn:sendTask id="Task_RequestReserve" name="Request reservation">
+      <bpmn:documentation>AsyncAPI CourierReservationRequested v1.0.</bpmn:documentation>
+    </bpmn:sendTask>
+    <bpmn:serviceTask id="Task_Reserve" name="Reserve courier">
+      <bpmn:documentation>AVAILABLE -&gt; RESERVED; enforce one active reservation. AsyncAPI CourierReserved or CourierReservationRejected v1.0. BR-025, BR-030.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="Gateway_Reserved" name="Was reservation confirmed?" gatewayDirection="Diverging">
+      <bpmn:documentation>BR-025.</bpmn:documentation>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="Task_CreateOffer" name="Create assignment offer">
+      <bpmn:documentation>Assignment OFFERED; one active Assignment. BR-010.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:sendTask id="Task_SendOffer" name="Send courier offer">
+      <bpmn:documentation>AsyncAPI CourierAssigned v1.0.</bpmn:documentation>
+    </bpmn:sendTask>
+    <bpmn:boundaryEvent id="Boundary_OfferTimeout" name="Offer expired" attachedToRef="Task_SendOffer" cancelActivity="true">
+      <bpmn:documentation>Assignment OFFERED -&gt; EXPIRED. BR-024.</bpmn:documentation>
+      <bpmn:timerEventDefinition id="TimerDef_Boundary_OfferTimeout"/>
+    </bpmn:boundaryEvent>
+    <bpmn:eventBasedGateway id="Gateway_Response" name="How did the courier respond?" gatewayDirection="Diverging">
+      <bpmn:documentation>BR-012, BR-024.</bpmn:documentation>
+    </bpmn:eventBasedGateway>
+    <bpmn:userTask id="Task_AcceptOffer" name="Accept assignment">
+      <bpmn:documentation>OpenAPI acceptAssignment. OFFERED -&gt; ACCEPTED. AsyncAPI AssignmentAccepted v1.0.</bpmn:documentation>
+    </bpmn:userTask>
+    <bpmn:userTask id="Task_RejectOffer" name="Reject assignment">
+      <bpmn:documentation>OpenAPI declineAssignment. OFFERED -&gt; DECLINED. AsyncAPI AssignmentDeclined v1.0.</bpmn:documentation>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="Task_Release" name="Release reservation">
+      <bpmn:documentation>Release after decline, expiry, or failure. BR-013.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="Task_Next" name="Select next candidate">
+      <bpmn:documentation>Bounded reassignment loop.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="Gateway_Exhausted" name="Are assignment attempts exhausted?" gatewayDirection="Diverging">
+      <bpmn:documentation>BP-003 configured attempt/time limits.</bpmn:documentation>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="Task_Escalate" name="Escalate assignment failure">
+      <bpmn:documentation>AsyncAPI AssignmentFailed v1.0.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="End_Assigned" name="Courier assigned">
+      <bpmn:documentation>Assignment ACCEPTED.</bpmn:documentation>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="End_AssignFailed" name="Delivery assignment failed">
+      <bpmn:documentation>Delivery ASSIGNMENT_FAILED where applicable.</bpmn:documentation>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_CA_1" sourceRef="Start_Assign" targetRef="Task_Select"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_CA_2" sourceRef="Task_Select" targetRef="Gateway_Candidate"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_CA_3" sourceRef="Gateway_Candidate" targetRef="Task_ValidateCourier" name="Yes">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">candidate</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_CA_4" sourceRef="Gateway_Candidate" targetRef="Gateway_Exhausted" name="No">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">none</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_CA_5" sourceRef="Task_ValidateCourier" targetRef="Task_RequestReserve"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_CA_6" sourceRef="Task_RequestReserve" targetRef="Task_Reserve"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_CA_7" sourceRef="Task_Reserve" targetRef="Gateway_Reserved"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_CA_8" sourceRef="Gateway_Reserved" targetRef="Task_CreateOffer" name="Yes">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">reserved</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_CA_9" sourceRef="Gateway_Reserved" targetRef="Task_Release" name="No">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">rejected</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_CA_10" sourceRef="Task_CreateOffer" targetRef="Task_SendOffer"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_CA_11" sourceRef="Task_SendOffer" targetRef="Gateway_Response"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_CA_12" sourceRef="Gateway_Response" targetRef="Task_AcceptOffer" name="Accepted">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">accepted</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_CA_13" sourceRef="Gateway_Response" targetRef="Task_RejectOffer" name="Declined">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">declined</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_CA_14" sourceRef="Task_AcceptOffer" targetRef="End_Assigned"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_CA_15" sourceRef="Task_RejectOffer" targetRef="Task_Release"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_CA_16" sourceRef="Boundary_OfferTimeout" targetRef="Task_Release"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_CA_17" sourceRef="Task_Release" targetRef="Task_Next"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_CA_18" sourceRef="Task_Next" targetRef="Gateway_Exhausted"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_CA_19" sourceRef="Gateway_Exhausted" targetRef="Task_Select" name="No">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">retry</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_CA_20" sourceRef="Gateway_Exhausted" targetRef="Task_Escalate" name="Yes">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">exhausted</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_CA_21" sourceRef="Task_Escalate" targetRef="End_AssignFailed"></bpmn:sequenceFlow>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_CourierAssignment">
+    <bpmndi:BPMNPlane id="BPMNPlane_CourierAssignment" bpmnElement="Collaboration_CourierAssignment">
+      <bpmndi:BPMNShape id="Participant_CourierAssignment_di" bpmnElement="Participant_CourierAssignment" isHorizontal="true"><dc:Bounds x="60" y="80" width="2200" height="420"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_AssignDelivery_di" bpmnElement="Lane_AssignDelivery" isHorizontal="true"><dc:Bounds x="90" y="80" width="2170" height="90"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_AssignService_di" bpmnElement="Lane_AssignService" isHorizontal="true"><dc:Bounds x="90" y="170" width="2170" height="190"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_AssignCourier_di" bpmnElement="Lane_AssignCourier" isHorizontal="true"><dc:Bounds x="90" y="360" width="2170" height="140"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_Courier_di" bpmnElement="Participant_Courier" isHorizontal="true"><dc:Bounds x="60" y="540" width="2200" height="80"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Start_Assign_di" bpmnElement="Start_Assign"><dc:Bounds x="120" y="105" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Select_di" bpmnElement="Task_Select"><dc:Bounds x="230" y="195" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Candidate_di" bpmnElement="Gateway_Candidate" isMarkerVisible="true"><dc:Bounds x="390" y="205" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_ValidateCourier_di" bpmnElement="Task_ValidateCourier"><dc:Bounds x="500" y="315" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_RequestReserve_di" bpmnElement="Task_RequestReserve"><dc:Bounds x="650" y="195" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Reserve_di" bpmnElement="Task_Reserve"><dc:Bounds x="650" y="315" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Reserved_di" bpmnElement="Gateway_Reserved" isMarkerVisible="true"><dc:Bounds x="820" y="205" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_CreateOffer_di" bpmnElement="Task_CreateOffer"><dc:Bounds x="940" y="195" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_SendOffer_di" bpmnElement="Task_SendOffer"><dc:Bounds x="1100" y="195" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Boundary_OfferTimeout_di" bpmnElement="Boundary_OfferTimeout"><dc:Bounds x="1160" y="240" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Response_di" bpmnElement="Gateway_Response" isMarkerVisible="true"><dc:Bounds x="1270" y="205" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_AcceptOffer_di" bpmnElement="Task_AcceptOffer"><dc:Bounds x="1400" y="305" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_RejectOffer_di" bpmnElement="Task_RejectOffer"><dc:Bounds x="1400" y="365" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Release_di" bpmnElement="Task_Release"><dc:Bounds x="1560" y="195" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Next_di" bpmnElement="Task_Next"><dc:Bounds x="1710" y="195" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Exhausted_di" bpmnElement="Gateway_Exhausted" isMarkerVisible="true"><dc:Bounds x="1880" y="205" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Escalate_di" bpmnElement="Task_Escalate"><dc:Bounds x="2000" y="270" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Assigned_di" bpmnElement="End_Assigned"><dc:Bounds x="1580" y="105" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_AssignFailed_di" bpmnElement="End_AssignFailed"><dc:Bounds x="2160" y="105" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_CA_1_di" bpmnElement="Flow_CA_1"><di:waypoint x="145" y="130"/><di:waypoint x="295" y="230"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CA_2_di" bpmnElement="Flow_CA_2"><di:waypoint x="295" y="230"/><di:waypoint x="415" y="230"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CA_3_di" bpmnElement="Flow_CA_3"><di:waypoint x="415" y="230"/><di:waypoint x="565" y="350"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CA_4_di" bpmnElement="Flow_CA_4"><di:waypoint x="415" y="230"/><di:waypoint x="1905" y="230"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CA_5_di" bpmnElement="Flow_CA_5"><di:waypoint x="565" y="350"/><di:waypoint x="715" y="230"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CA_6_di" bpmnElement="Flow_CA_6"><di:waypoint x="715" y="230"/><di:waypoint x="715" y="350"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CA_7_di" bpmnElement="Flow_CA_7"><di:waypoint x="715" y="350"/><di:waypoint x="845" y="230"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CA_8_di" bpmnElement="Flow_CA_8"><di:waypoint x="845" y="230"/><di:waypoint x="1005" y="230"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CA_9_di" bpmnElement="Flow_CA_9"><di:waypoint x="845" y="230"/><di:waypoint x="1625" y="230"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CA_10_di" bpmnElement="Flow_CA_10"><di:waypoint x="1005" y="230"/><di:waypoint x="1165" y="230"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CA_11_di" bpmnElement="Flow_CA_11"><di:waypoint x="1165" y="230"/><di:waypoint x="1295" y="230"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CA_12_di" bpmnElement="Flow_CA_12"><di:waypoint x="1295" y="230"/><di:waypoint x="1465" y="340"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CA_13_di" bpmnElement="Flow_CA_13"><di:waypoint x="1295" y="230"/><di:waypoint x="1465" y="400"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CA_14_di" bpmnElement="Flow_CA_14"><di:waypoint x="1465" y="340"/><di:waypoint x="1605" y="130"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CA_15_di" bpmnElement="Flow_CA_15"><di:waypoint x="1465" y="400"/><di:waypoint x="1625" y="230"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CA_16_di" bpmnElement="Flow_CA_16"><di:waypoint x="1185" y="300"/><di:waypoint x="1625" y="230"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CA_17_di" bpmnElement="Flow_CA_17"><di:waypoint x="1625" y="230"/><di:waypoint x="1775" y="230"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CA_18_di" bpmnElement="Flow_CA_18"><di:waypoint x="1775" y="230"/><di:waypoint x="1905" y="230"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CA_19_di" bpmnElement="Flow_CA_19"><di:waypoint x="1905" y="230"/><di:waypoint x="295" y="230"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CA_20_di" bpmnElement="Flow_CA_20"><di:waypoint x="1905" y="230"/><di:waypoint x="2065" y="305"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_CA_21_di" bpmnElement="Flow_CA_21"><di:waypoint x="2065" y="305"/><di:waypoint x="2185" y="130"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Message_CA_Offer_di" bpmnElement="Message_CA_Offer"><di:waypoint x="1165" y="230"/><di:waypoint x="160" y="580"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Message_CA_Accept_di" bpmnElement="Message_CA_Accept"><di:waypoint x="160" y="580"/><di:waypoint x="1465" y="340"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Message_CA_Decline_di" bpmnElement="Message_CA_Decline"><di:waypoint x="160" y="580"/><di:waypoint x="1465" y="400"/></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

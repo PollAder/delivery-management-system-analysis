@@ -1,0 +1,128 @@
+@startuml
+title Order cancellation and distributed convergence
+autonumber
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+actor "Customer / Support Operator" as actor
+participant "Order Service" as order
+database "order_service\nidempotency_records,\norders, order_history" as orderdb
+database "order_service\noutbox_events" as orderout
+queue "Kafka" as kafka
+participant "Payment Service" as payment
+database "payment_service\ninbox_events, payments,\npayment_history, outbox_events" as paymentdb
+participant "Payment Provider" as provider <<external>>
+participant "Warehouse Service" as warehouse
+database "warehouse_service\ninbox_events, preparations,\npreparation_history, outbox_events" as warehousedb
+participant "Assignment Service" as assignment
+database "assignment_service\ninbox_events, assignments,\nassignment_history, outbox_events" as assignmentdb
+participant "Delivery Service" as delivery
+database "delivery_service\ninbox_events, deliveries,\ndelivery_history, outbox_events" as deliverydb
+
+note over actor,delivery
+Purpose: accept eligible cancellation intent, compensate each owned context
+independently, and report final Order cancellation only after required outcomes converge.
+No distributed ACID transaction or refund operation is defined.
+end note
+
+' OpenAPI: requestOrderCancellation
+' Business Rule: BR-004, BR-005, BR-009, BR-023, BR-029, BR-032, BR-037
+' Table: order_service.orders, payment_service.payments, warehouse_service.preparations, assignment_service.assignments, delivery_service.deliveries
+' Event: OrderCancellationRequested v1.0, PaymentAuthorizationVoidPending v1.0, PaymentAuthorizationVoided v1.0, WarehousePreparationCancelled v1.0, AssignmentCancelled v1.0, DeliveryCancelled v1.0, OrderCancelled v1.0
+
+actor -> order : requestOrderCancellation\nBearer token, Request/Correlation IDs,\nIdempotency-Key, If-Match, reason
+order -> order : authorize Customer or Support Operator
+order -> orderdb : begin local transaction
+order -> orderdb : check idempotency, aggregate version,\nand current cancellation eligibility
+alt duplicate equivalent request
+  orderdb --> order : original accepted/rejected outcome
+  order --> actor : original 202 or business rejection
+else stale If-Match
+  order -> orderdb : rollback
+  order --> actor : 412 Precondition Failed\ncurrent ETag + Correlation ID
+else prohibited after Delivery DELIVERED, CONFIRMED, or COMPLETED
+  order -> orderdb : rollback; no cancellation intent
+  order --> actor : 422 Business Validation\ncancellation forbidden
+else pickup already committed before cancellation race
+  order -> orderdb : rollback
+  order --> actor : 409/422\ncancellation ineligible
+else eligible intent wins
+  order -> orderdb : record cancellation_requested_at + History\nincrement version
+  order -> orderout : append OrderCancellationRequested v1.0
+  order -> orderdb : store 202 outcome; commit
+  order --> actor : 202 Accepted\nstate CONVERGING + ETag
+  orderout ->> kafka : OrderCancellationRequested v1.0
+end
+
+par Payment compensation
+  kafka ->> paymentdb : inbox receives/deduplicates event
+  alt before successful authorization: Payment PENDING
+    payment -> paymentdb : local transaction\nPENDING -> CANCELLED; History; commit inbox
+  else after authorization
+    payment -> paymentdb : local transaction\nAUTHORIZED -> VOID_PENDING; History\nappend PaymentAuthorizationVoidPending; commit
+    payment ->> kafka : PaymentAuthorizationVoidPending v1.0
+    payment -> provider : void authorization\nprovider idempotency identity
+    alt provider confirms void
+      payment -> paymentdb : local transaction\nVOID_PENDING -> VOIDED; History\nappend PaymentAuthorizationVoided
+      payment ->> kafka : PaymentAuthorizationVoided v1.0
+    else timeout/transient void failure
+      payment -> paymentdb : retain VOID_PENDING; reconcile and expose lag
+      note over payment,provider
+      Order cannot claim final cancellation unless BR-023's
+      authorized unresolved-compensation exception is recorded.
+      end note
+    end
+  end
+else Warehouse compensation
+  kafka ->> warehousedb : inbox receives/deduplicates event
+  alt before processing: NOT_STARTED
+    warehouse -> warehousedb : local transaction\nNOT_STARTED -> CANCELLED; History\nappend WarehousePreparationCancelled
+    warehouse ->> kafka : WarehousePreparationCancelled v1.0
+  else during preparation: PREPARING
+    warehouse -> warehousedb : local transaction\nPREPARING -> CANCELLED; History\nappend WarehousePreparationCancelled
+    warehouse ->> kafka : WarehousePreparationCancelled v1.0
+  else already READY
+    warehouse -> warehousedb : record explicit prepared-package disposition
+    note over warehouse,warehousedb
+    BR-037: preparation remains READY;
+    no false WarehousePreparationCancelled event.
+    end note
+  end
+else Assignment compensation
+  kafka ->> assignmentdb : inbox receives/deduplicates event
+  alt active OFFERED or ACCEPTED before pickup
+    assignment -> assignmentdb : local transaction\n-> CANCELLED; reason + History\nappend AssignmentCancelled
+    assignment ->> kafka : AssignmentCancelled v1.0
+  else prior Assignment already terminal
+    assignment -> assignmentdb : record idempotent no-op outcome
+  end
+else Delivery compensation
+  kafka ->> deliverydb : inbox receives/deduplicates event
+  alt after Delivery creation but before Assignment
+    delivery -> deliverydb : CREATED/ASSIGNING -> CANCELLED\nHistory; append DeliveryCancelled
+    delivery ->> kafka : DeliveryCancelled v1.0
+  else after Courier assignment but before pickup
+    delivery -> deliverydb : ASSIGNED/ACCEPTED -> CANCELLED\nHistory; append DeliveryCancelled
+    delivery ->> kafka : DeliveryCancelled v1.0
+  else PICKED_UP or later
+    delivery -> deliverydb : reject ordinary cancellation; preserve custody evidence
+  end
+end
+
+group Eventual convergence in Order Service
+  kafka ->> orderdb : owned inboxes receive required outcome events
+  order -> orderdb : deduplicate; reconcile Payment, preparation,\nAssignment and Delivery outcomes
+  alt all required outcomes satisfied
+    order -> orderdb : local transaction\neligible current status -> CANCELLED\nappend Order History + OrderCancelled v1.0
+    order ->> kafka : OrderCancelled v1.0
+  else compensation incomplete
+    order -> orderdb : retain non-final cancellation intent\nexpose convergence lag and alert
+  end
+end
+
+note over payment,provider
+The defined financial compensation is authorization voiding.
+No refund operation, status, event, or persistence contract exists in current scope.
+end note
+@enduml

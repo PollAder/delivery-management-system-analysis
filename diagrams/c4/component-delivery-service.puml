@@ -1,0 +1,49 @@
+@startuml
+title Delivery Service - C4 Component View
+left to right direction
+skinparam shadowing false
+skinparam linetype ortho
+skinparam componentStyle rectangle
+
+' OpenSpec: microservices Delivery Service, domain-model Delivery
+' OpenAPI: listDeliveries, getDelivery, recordDeliveryPickup, recordDeliveryHandoff, confirmDelivery, failDelivery
+' AsyncAPI: OrderPrepared, assignment events, OrderCancellationRequested, DeliveryCreated, DeliveryPickedUp, DeliveryDelivered, DeliveryConfirmed, DeliveryCompleted, DeliveryFailed, DeliveryCancelled
+' DB schema: delivery_service
+' BR: BR-004, BR-006, BR-007, BR-016, BR-017, BR-026, BR-027, BR-028, BR-029, BR-032, BR-038
+' ADR: ADR-010, ADR-011, ADR-012, ADR-014, ADR-018
+
+package "Delivery Service" {
+  component "REST Interface\nDelivery queries and authorized actions" as api
+  component "Delivery Command Processing\nPickup, handoff, confirmation, failure" as commands
+  component "Delivery Lifecycle\nCreation, status rules, completion, cancellation" as lifecycle
+  component "Confirmation Policy\nActor/evidence checks; no auto-confirmation" as confirmation
+  component "Idempotency and Concurrency\nCommand replay and aggregate versions" as safety
+  component "Event Consumer and Inbox\nPreparation, Assignment, cancellation facts" as consumer
+  component "Map Client\nImmediate location operations" as map_client
+  component "Outbox Publishing\nOwned Delivery facts" as outbox
+  component "Persistence and History" as persistence
+}
+actor "Customer / Courier / Support Operator" as actor
+rectangle "Map Adapter Service" as map
+database "delivery_service\nPostgreSQL" as db
+queue "Kafka" as kafka
+
+actor --> api : REST
+api --> commands : State-changing actions
+commands --> safety : Idempotency / If-Match
+commands --> confirmation : Confirmation authorization/evidence
+commands --> lifecycle : Apply status transition
+kafka ..> consumer : Preparation, Assignment, cancellation events
+consumer --> lifecycle : Create/synchronize/cancel Delivery
+lifecycle --> map_client : Location result when immediately required
+map_client --> map : REST
+lifecycle --> persistence : Persist Delivery and History
+safety --> persistence : Safety records
+persistence --> db : Exclusive schema access
+lifecycle --> outbox : Record publication intent
+outbox ..> kafka : Delivery lifecycle events
+
+note bottom of confirmation
+Delivery remains DELIVERED until explicit Customer or authorized Support Operator confirmation.
+end note
+@enduml

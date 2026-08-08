@@ -1,0 +1,80 @@
+@startuml
+title Kafka at-least-once duplicate processing and replay
+autonumber
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+participant "Warehouse Service" as producer
+database "warehouse_service\npreparations, outbox_events" as producerdb
+participant "Outbox publisher" as publisher
+queue "Kafka\nwarehouse events" as kafka
+queue "Kafka\nwarehouse retry topic" as retry
+queue "Kafka\nwarehouse dead-letter topic" as deadletter
+database "delivery_service\ninbox_events" as inbox
+participant "Delivery Service" as consumer
+database "delivery_service\ndeliveries, delivery_history,\noutbox_events" as consumerdb
+actor "Authorized replay operator" as operator
+
+note over producer,operator
+Purpose: show at-least-once transport with durable producer intent, stable event ID,
+consumer inbox deduplication, bounded retry, controlled dead letter, and replay.
+Exactly-once transport is not claimed.
+end note
+
+' Business Rule: BR-030, BR-031, BR-035
+' Table: warehouse_service.preparations, warehouse_service.outbox_events, delivery_service.inbox_events, delivery_service.deliveries
+' Event: OrderPrepared v1.0, DeliveryCreated v1.0
+
+producer -> producerdb : begin local transaction
+producer -> producerdb : persist preparation READY + History
+producer -> producerdb : insert outbox OrderPrepared v1.0\nstable event_id, payload, Correlation ID
+producer -> producerdb : commit local transaction
+
+loop poll unpublished outbox rows
+  publisher -> producerdb : claim PENDING/FAILED outbox record
+  publisher ->> kafka : OrderPrepared v1.0\nsame event_id on publication retry
+  kafka --> publisher : broker acknowledgement
+  publisher -> producerdb : mark outbox PUBLISHED
+end
+
+kafka ->> inbox : first delivery of OrderPrepared v1.0
+inbox -> consumer : envelope + payload
+consumer -> inbox : validate event_id + payload_hash + schema/version
+alt first valid event
+  consumer -> consumerdb : begin local transaction
+  consumer -> consumerdb : create exactly one Delivery + History\nappend DeliveryCreated v1.0
+  consumer -> inbox : insert/mark PROCESSED with outcome
+  consumer -> consumerdb : commit local transaction
+else transient business-processing dependency failure
+  consumer -> inbox : record FAILED + retry count
+  inbox ->> retry : original event identity + sanitized retry metadata
+  retry ->> inbox : redelivery after bounded backoff
+else permanent schema/ownership/reference failure
+  consumer -> inbox : record permanent failure
+  inbox ->> deadletter : original event + sanitized failure metadata
+end
+
+kafka ->> inbox : duplicate OrderPrepared v1.0\nsame event_id and payload hash
+inbox -> consumer : duplicate delivery
+consumer -> inbox : lookup (event_id, consumer_name)
+alt already PROCESSED and hash matches
+  inbox --> consumer : replay recorded outcome
+  consumer -> consumerdb : no second business effect
+else same event_id but different payload hash
+  consumer -> inbox : record conflict; no business effect
+  inbox ->> deadletter : ownership/integrity conflict
+end
+
+opt replay after cause correction and authorization
+  operator -> deadletter : select bounded replay range\nwith audit reason
+  deadletter ->> retry : original event identity; replay metadata
+  retry ->> inbox : eventually replay OrderPrepared v1.0
+  consumer -> inbox : deduplicate and revalidate
+  alt prior business effect already committed
+    inbox --> consumer : original outcome; no external side effect
+  else corrected event can now process
+    consumer -> consumerdb : local transaction + durable inbox outcome
+  end
+end
+@enduml

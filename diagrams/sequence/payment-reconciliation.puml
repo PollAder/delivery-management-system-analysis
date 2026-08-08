@@ -1,0 +1,90 @@
+@startuml
+title Payment reconciliation after ambiguous provider outcome
+autonumber
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+actor "Support Operator" as support
+participant "Reconciliation scheduler / worker" as worker
+participant "Payment Service" as payment
+database "payment_service\nidempotency_records,\npayments, payment_history" as paymentdb
+database "payment_service\noutbox_events" as payout
+participant "Payment Provider" as provider <<external>>
+queue "Kafka" as kafka
+database "order_service\ninbox_events" as orderin
+participant "Order Service" as order
+database "order_service\norders, order_history" as orderdb
+
+note over support,order
+Purpose: reconcile a Payment that remains PENDING after an unknown provider
+result, preventing a second authorization and publishing only definitive owned facts.
+Provider callbacks are not part of the current contract.
+end note
+
+' OpenAPI: reconcilePayment
+' Business Rule: BR-002, BR-009, BR-022, BR-029, BR-030, BR-036
+' Table: payment_service.payments, payment_service.payment_history, payment_service.idempotency_records, payment_service.outbox_events
+' Event: PaymentAuthorized v1.0, PaymentAuthorizationFailed v1.0
+
+alt Support starts controlled reconciliation
+  support -> payment : reconcilePayment\nBearer token, Request/Correlation IDs,\nIdempotency-Key, If-Match
+  payment -> paymentdb : check permission, idempotency,\nversion and status PENDING
+  payment -> paymentdb : record reconciliation_started_at\nversion +1; commit
+  payment --> support : 202 Accepted\nPayment remains PENDING + ETag
+else scheduled retry becomes eligible
+  worker -> payment : internal reconciliation trigger\nCorrelation/trace context
+  payment -> paymentdb : claim eligible PENDING Payment\nwithout changing business status
+end
+
+payment -> provider : query by provider idempotency identity\nstrict deadline
+alt definitive matching authorization
+  provider --> payment : Order reference, amount/currency,\nauthorization and provider reference
+  payment -> paymentdb : validate identity + amount/currency
+  payment -> paymentdb : local transaction\nPENDING -> AUTHORIZED; reconciliation_completed_at\nHistory; version +1
+  payment -> payout : append PaymentAuthorized v1.0
+  payment -> paymentdb : commit
+  payout ->> kafka : PaymentAuthorized v1.0
+  kafka ->> orderin : PaymentAuthorized v1.0
+  order -> orderin : deduplicate + invariant check
+  order -> orderdb : local transaction\nPAYMENT_PENDING -> AUTHORIZED; History
+  order -> orderin : mark processed; commit
+else definitive matching rejection/no authorization
+  provider --> payment : definitive failed outcome
+  payment -> paymentdb : local transaction\nPENDING -> FAILED; reason + History\nreconciliation_completed_at; version +1
+  payment -> payout : append PaymentAuthorizationFailed v1.0
+  payment -> paymentdb : commit
+  payout ->> kafka : PaymentAuthorizationFailed v1.0
+else mismatched Order, amount, currency, or contradictory records
+  provider --> payment : inconsistent result set
+  payment -> paymentdb : retain PENDING; record protected evidence\nappend audit/History action; alert Support
+  note over support,paymentdb
+  No terminal manual-review Payment status is defined.
+  The visible unresolved Payment remains PENDING.
+  end note
+else provider unavailable or still unknown
+  provider --> payment : timeout / not found / ambiguous
+  loop bounded retry with exponential backoff + jitter
+    worker -> payment : retry same reconciliation identity
+    payment -> provider : repeat status query
+  end
+  opt retry budget exhausted
+    payment -> paymentdb : retain PENDING; audit and alert
+  end
+end
+
+opt duplicate or delayed provider result observed by reconciliation
+  payment -> paymentdb : compare provider identity and current status
+  alt same definitive fact already recorded
+    payment -> paymentdb : idempotent no-op; preserve original outcome
+  else conflicts with recorded fact
+    payment -> paymentdb : no automatic transition; record discrepancy\nand require Support review
+  end
+end
+
+note over provider,payment
+OpenSpec explicitly states that provider callbacks are not assumed.
+Therefore no callback endpoint, HTTP status, signature flow, or callback-driven
+transition is invented; duplicate and delayed provider facts are reconciled by query.
+end note
+@enduml

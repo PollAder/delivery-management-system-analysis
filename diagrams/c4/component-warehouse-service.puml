@@ -1,0 +1,44 @@
+@startuml
+title Warehouse Service - C4 Component View
+left to right direction
+skinparam shadowing false
+skinparam linetype ortho
+skinparam componentStyle rectangle
+
+' OpenSpec: microservices Warehouse Service, domain-model preparation operational state
+' OpenAPI: listPreparations, getPreparation, startPreparation, completePreparation, failPreparation
+' AsyncAPI: PaymentAuthorized, OrderCancellationRequested, OrderPreparationStarted, OrderPrepared, WarehousePreparationFailed, WarehousePreparationCancelled
+' DB schema: warehouse_service
+' BR: BR-001, BR-014, BR-015, BR-031, BR-035, BR-036, BR-037
+' ADR: ADR-011, ADR-012, ADR-014
+
+package "Warehouse Service" {
+  component "REST Interface\nWarehouse Employee commands and queries" as api
+  component "Preparation Processing\nStart, checks, completion, failure" as preparation
+  component "Preparation State Management\nTransitions, retry eligibility, History" as state
+  component "Event Consumer and Inbox\nAuthorization/cancellation facts; deduplication" as consumer
+  component "Idempotency and Concurrency\nCommand replay and versions" as safety
+  component "Outbox Publishing\nOwned preparation facts" as outbox
+  component "Persistence and History" as persistence
+}
+actor "Warehouse Employee" as employee
+database "warehouse_service\nPostgreSQL" as db
+queue "Kafka" as kafka
+
+employee --> api : REST
+api --> preparation : Preparation commands/queries
+kafka ..> consumer : Payment and Order facts
+consumer --> state : Create/cancel eligible state
+preparation --> safety : Idempotency / If-Match
+preparation --> state : Apply preparation rules
+state --> persistence : Persist state and immutable History
+safety --> persistence : Safety records
+persistence --> db : Exclusive schema access
+state --> outbox : Record publication intent
+outbox ..> kafka : Preparation lifecycle events
+
+legend bottom
+  Duplicate-event protection is service-local inbox processing.
+  Preparation READY remains READY during prepared-package cancellation disposition.
+endlegend
+@enduml

@@ -1,0 +1,47 @@
+@startuml
+title Order Service - C4 Component View
+left to right direction
+skinparam shadowing false
+skinparam linetype ortho
+skinparam componentStyle rectangle
+
+' OpenSpec: microservices Order Service, domain-model Order/Customer/Address/OrderItem
+' OpenAPI: getCustomer, listCustomerAddresses, createCustomerAddress, getCustomerAddress, updateCustomerAddress, listOrders, createOrder, getOrder, requestOrderCancellation
+' AsyncAPI: OrderCreated, OrderCancellationRequested, OrderCancelled, OrderCompleted and consumed fulfillment facts
+' DB schema: order_service
+' BR: BR-004, BR-005, BR-008, BR-009, BR-017, BR-019, BR-020, BR-023, BR-029, BR-032, BR-037
+' ADR: ADR-007, ADR-010, ADR-011, ADR-012, ADR-014
+
+package "Order Service" {
+  component "REST Interface\nOrder, Customer, and Address commands/queries" as api
+  component "Order Command Processing\nValidation, creation, cancellation intent" as commands
+  component "Order Query Processing\nAuthorized aggregate views" as queries
+  component "Lifecycle and Convergence\nStatus rules and cancellation outcomes" as lifecycle
+  component "Idempotency and Concurrency\nKey/hash replay and version preconditions" as safety
+  component "Event Consumer and Inbox\nDeduplication, version/invariant checks" as consumer
+  component "Outbox Publishing\nOwned Order facts" as outbox
+  component "Persistence and History\nOrder aggregate, Customer, Address, immutable evidence" as persistence
+}
+database "order_service\nPostgreSQL" as db
+queue "Kafka" as kafka
+actor "Customer / Support Operator" as actor
+
+actor --> api : REST
+api --> commands : State-changing requests
+api --> queries : Read requests
+commands --> safety : Idempotency / If-Match
+commands --> lifecycle : Apply business rules
+consumer --> lifecycle : Apply owned milestone convergence
+lifecycle --> persistence : Persist state and History
+queries --> persistence : Read owned data
+safety --> persistence : Read/write safety records
+persistence --> db : Exclusive schema access
+lifecycle --> outbox : Record publication intent
+outbox ..> kafka : Order lifecycle events
+kafka ..> consumer : Payment, preparation, Delivery outcomes
+
+legend bottom
+  Components are technology-neutral responsibilities traced to existing contracts and persistence.
+  No Payment, Warehouse, or Delivery database access exists.
+endlegend
+@enduml

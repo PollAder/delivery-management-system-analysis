@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_DeliveryCompletion" targetNamespace="https://example.invalid/dms/bpmn/DeliveryCompletion" exporter="Codex" exporterVersion="1.0">
+  <bpmn:collaboration id="Collaboration_DeliveryCompletion">
+    <bpmn:participant id="Participant_DeliveryCompletion" name="Delivery Management System" processRef="Process_DeliveryCompletion"/>
+    <bpmn:participant id="Participant_DeliveryCourier" name="Courier"/>
+    <bpmn:participant id="Participant_DeliveryCustomer" name="Customer"/>
+    <bpmn:participant id="Participant_DeliveryNotify" name="Notification Management"/>
+    <bpmn:messageFlow id="Message_DC_Pickup" name="OpenAPI recordDeliveryPickup" sourceRef="Participant_DeliveryCourier" targetRef="Task_RecordPickup"/>
+    <bpmn:messageFlow id="Message_DC_Handover" name="OpenAPI recordDeliveryHandoff" sourceRef="Participant_DeliveryCourier" targetRef="Task_Handover"/>
+    <bpmn:messageFlow id="Message_DC_Confirm" name="OpenAPI confirmDelivery" sourceRef="Participant_DeliveryCustomer" targetRef="Task_AwaitConfirm"/>
+    <bpmn:messageFlow id="Message_DC_Notify" name="Completion notification" sourceRef="Task_NotifyComplete" targetRef="Participant_DeliveryCustomer"/>
+  </bpmn:collaboration>
+  <bpmn:process id="Process_DeliveryCompletion" name="Delivery completion" isExecutable="false">
+    <bpmn:documentation>BP-006. Explicit handover and confirmation. BR-028 forbids automatic confirmation.</bpmn:documentation>
+    <bpmn:laneSet id="LaneSet_DeliveryCompletion">
+      <bpmn:lane id="Lane_DeliveryCourier" name="Courier delivery work">
+        <bpmn:flowNodeRef>Start_Pickup</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_RecordPickup</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Travel</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Handover</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_Handover</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_DeliveryControl" name="Delivery Management">
+        <bpmn:flowNodeRef>Task_RecordDelivered</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_AwaitConfirm</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_ConfirmValid</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_RecordConfirm</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_CompleteDelivery</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_DeliveryException</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_InvalidConfirm</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_DeliveryOrder" name="Order and Notification Management">
+        <bpmn:flowNodeRef>Task_CompleteOrder2</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_NotifyComplete</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_DeliveryComplete</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Start_Pickup" name="Courier ready for pickup">
+      <bpmn:documentation>Delivery ACCEPTED; preparation READY.</bpmn:documentation>
+    </bpmn:startEvent>
+    <bpmn:userTask id="Task_RecordPickup" name="Confirm pickup">
+      <bpmn:documentation>OpenAPI recordDeliveryPickup. ACCEPTED -&gt; PICKED_UP. AsyncAPI DeliveryPickedUp v1.0. BR-026, BR-030.</bpmn:documentation>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="Task_Travel" name="Perform delivery">
+      <bpmn:documentation>Delivery in progress while status remains PICKED_UP.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="Task_Handover" name="Record handover proof">
+      <bpmn:documentation>OpenAPI recordDeliveryHandoff. BR-027.</bpmn:documentation>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="Gateway_Handover" name="Was handover successful?" gatewayDirection="Diverging">
+      <bpmn:documentation>BR-027, BR-034.</bpmn:documentation>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="End_DeliveryException" name="Delivery exception recorded">
+      <bpmn:documentation>Delivery FAILED with reason where applicable.</bpmn:documentation>
+    </bpmn:endEvent>
+    <bpmn:serviceTask id="Task_RecordDelivered" name="Record delivered status">
+      <bpmn:documentation>PICKED_UP -&gt; DELIVERED; DeliveryDelivered v1.0.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:receiveTask id="Task_AwaitConfirm" name="Await customer confirmation">
+      <bpmn:documentation>BR-028. No timer-based auto-confirmation.</bpmn:documentation>
+    </bpmn:receiveTask>
+    <bpmn:exclusiveGateway id="Gateway_ConfirmValid" name="Is confirmation valid?" gatewayDirection="Diverging">
+      <bpmn:documentation>BR-006, BR-007, BR-009, BR-029.</bpmn:documentation>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="End_InvalidConfirm" name="Confirmation rejected">
+      <bpmn:documentation>Duplicate returns original outcome; invalid confirmation has no effect.</bpmn:documentation>
+    </bpmn:endEvent>
+    <bpmn:userTask id="Task_RecordConfirm" name="Confirm delivery">
+      <bpmn:documentation>OpenAPI confirmDelivery. DELIVERED -&gt; CONFIRMED. AsyncAPI DeliveryConfirmed v1.0.</bpmn:documentation>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="Task_CompleteDelivery" name="Complete delivery">
+      <bpmn:documentation>CONFIRMED -&gt; COMPLETED; DeliveryCompleted v1.0. BR-017, BR-038.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="Task_CompleteOrder2" name="Complete order">
+      <bpmn:documentation>Order DELIVERED -&gt; COMPLETED; OrderCompleted v1.0.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:sendTask id="Task_NotifyComplete" name="Notify completion">
+      <bpmn:documentation>Notification integration; failure does not reverse completion. BR-033.</bpmn:documentation>
+    </bpmn:sendTask>
+    <bpmn:endEvent id="End_DeliveryComplete" name="Delivery and order completed">
+      <bpmn:documentation>Terminal successful outcome.</bpmn:documentation>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_DC_1" sourceRef="Start_Pickup" targetRef="Task_RecordPickup"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_DC_2" sourceRef="Task_RecordPickup" targetRef="Task_Travel"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_DC_3" sourceRef="Task_Travel" targetRef="Task_Handover"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_DC_4" sourceRef="Task_Handover" targetRef="Gateway_Handover"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_DC_5" sourceRef="Gateway_Handover" targetRef="Task_RecordDelivered" name="Yes">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">delivered</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_DC_6" sourceRef="Gateway_Handover" targetRef="End_DeliveryException" name="No">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">failed</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_DC_7" sourceRef="Task_RecordDelivered" targetRef="Task_AwaitConfirm"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_DC_8" sourceRef="Task_AwaitConfirm" targetRef="Gateway_ConfirmValid"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_DC_9" sourceRef="Gateway_ConfirmValid" targetRef="Task_RecordConfirm" name="Yes">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">authorized and current</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_DC_10" sourceRef="Gateway_ConfirmValid" targetRef="End_InvalidConfirm" name="No">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">invalid or conflicting</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_DC_11" sourceRef="Task_RecordConfirm" targetRef="Task_CompleteDelivery"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_DC_12" sourceRef="Task_CompleteDelivery" targetRef="Task_CompleteOrder2"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_DC_13" sourceRef="Task_CompleteOrder2" targetRef="Task_NotifyComplete"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_DC_14" sourceRef="Task_NotifyComplete" targetRef="End_DeliveryComplete"></bpmn:sequenceFlow>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_DeliveryCompletion">
+    <bpmndi:BPMNPlane id="BPMNPlane_DeliveryCompletion" bpmnElement="Collaboration_DeliveryCompletion">
+      <bpmndi:BPMNShape id="Participant_DeliveryCompletion_di" bpmnElement="Participant_DeliveryCompletion" isHorizontal="true"><dc:Bounds x="60" y="80" width="2200" height="420"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_DeliveryCourier_di" bpmnElement="Lane_DeliveryCourier" isHorizontal="true"><dc:Bounds x="90" y="80" width="2170" height="120"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_DeliveryControl_di" bpmnElement="Lane_DeliveryControl" isHorizontal="true"><dc:Bounds x="90" y="200" width="2170" height="170"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_DeliveryOrder_di" bpmnElement="Lane_DeliveryOrder" isHorizontal="true"><dc:Bounds x="90" y="370" width="2170" height="130"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_DeliveryCourier_di" bpmnElement="Participant_DeliveryCourier" isHorizontal="true"><dc:Bounds x="60" y="540" width="2200" height="80"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_DeliveryCustomer_di" bpmnElement="Participant_DeliveryCustomer" isHorizontal="true"><dc:Bounds x="60" y="640" width="2200" height="80"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_DeliveryNotify_di" bpmnElement="Participant_DeliveryNotify" isHorizontal="true"><dc:Bounds x="60" y="740" width="2200" height="80"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Start_Pickup_di" bpmnElement="Start_Pickup"><dc:Bounds x="120" y="105" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_RecordPickup_di" bpmnElement="Task_RecordPickup"><dc:Bounds x="230" y="105" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Travel_di" bpmnElement="Task_Travel"><dc:Bounds x="390" y="105" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Handover_di" bpmnElement="Task_Handover"><dc:Bounds x="540" y="105" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Handover_di" bpmnElement="Gateway_Handover" isMarkerVisible="true"><dc:Bounds x="710" y="115" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_DeliveryException_di" bpmnElement="End_DeliveryException"><dc:Bounds x="810" y="245" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_RecordDelivered_di" bpmnElement="Task_RecordDelivered"><dc:Bounds x="820" y="205" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_AwaitConfirm_di" bpmnElement="Task_AwaitConfirm"><dc:Bounds x="990" y="205" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_ConfirmValid_di" bpmnElement="Gateway_ConfirmValid" isMarkerVisible="true"><dc:Bounds x="1160" y="215" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_InvalidConfirm_di" bpmnElement="End_InvalidConfirm"><dc:Bounds x="1260" y="285" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_RecordConfirm_di" bpmnElement="Task_RecordConfirm"><dc:Bounds x="1280" y="205" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_CompleteDelivery_di" bpmnElement="Task_CompleteDelivery"><dc:Bounds x="1450" y="205" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_CompleteOrder2_di" bpmnElement="Task_CompleteOrder2"><dc:Bounds x="1620" y="335" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_NotifyComplete_di" bpmnElement="Task_NotifyComplete"><dc:Bounds x="1790" y="335" width="130" height="70"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_DeliveryComplete_di" bpmnElement="End_DeliveryComplete"><dc:Bounds x="1980" y="345" width="50" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_DC_1_di" bpmnElement="Flow_DC_1"><di:waypoint x="145" y="130"/><di:waypoint x="295" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_DC_2_di" bpmnElement="Flow_DC_2"><di:waypoint x="295" y="140"/><di:waypoint x="455" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_DC_3_di" bpmnElement="Flow_DC_3"><di:waypoint x="455" y="140"/><di:waypoint x="605" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_DC_4_di" bpmnElement="Flow_DC_4"><di:waypoint x="605" y="140"/><di:waypoint x="735" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_DC_5_di" bpmnElement="Flow_DC_5"><di:waypoint x="735" y="140"/><di:waypoint x="885" y="240"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_DC_6_di" bpmnElement="Flow_DC_6"><di:waypoint x="735" y="140"/><di:waypoint x="835" y="270"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_DC_7_di" bpmnElement="Flow_DC_7"><di:waypoint x="885" y="240"/><di:waypoint x="1055" y="240"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_DC_8_di" bpmnElement="Flow_DC_8"><di:waypoint x="1055" y="240"/><di:waypoint x="1185" y="240"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_DC_9_di" bpmnElement="Flow_DC_9"><di:waypoint x="1185" y="240"/><di:waypoint x="1345" y="240"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_DC_10_di" bpmnElement="Flow_DC_10"><di:waypoint x="1185" y="240"/><di:waypoint x="1285" y="310"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_DC_11_di" bpmnElement="Flow_DC_11"><di:waypoint x="1345" y="240"/><di:waypoint x="1515" y="240"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_DC_12_di" bpmnElement="Flow_DC_12"><di:waypoint x="1515" y="240"/><di:waypoint x="1685" y="370"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_DC_13_di" bpmnElement="Flow_DC_13"><di:waypoint x="1685" y="370"/><di:waypoint x="1855" y="370"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_DC_14_di" bpmnElement="Flow_DC_14"><di:waypoint x="1855" y="370"/><di:waypoint x="2005" y="370"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Message_DC_Pickup_di" bpmnElement="Message_DC_Pickup"><di:waypoint x="160" y="580"/><di:waypoint x="295" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Message_DC_Handover_di" bpmnElement="Message_DC_Handover"><di:waypoint x="160" y="580"/><di:waypoint x="605" y="140"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Message_DC_Confirm_di" bpmnElement="Message_DC_Confirm"><di:waypoint x="160" y="680"/><di:waypoint x="1055" y="240"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Message_DC_Notify_di" bpmnElement="Message_DC_Notify"><di:waypoint x="1855" y="370"/><di:waypoint x="160" y="680"/></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

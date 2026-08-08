@@ -1,0 +1,91 @@
+@startuml
+title Delivery Management System - Logical Deployment Overview
+left to right direction
+skinparam shadowing false
+skinparam linetype ortho
+skinparam packageStyle rectangle
+skinparam node {
+  BackgroundColor #F8FAFC
+  BorderColor #475569
+  FontColor #0F172A
+}
+skinparam database {
+  BackgroundColor #DCFCE7
+  BorderColor #15803D
+  FontColor #0F172A
+}
+skinparam queue {
+  BackgroundColor #F3E8FF
+  BorderColor #7E22CE
+  FontColor #0F172A
+}
+
+' OpenSpec: architecture, security, non-functional-requirements
+' DB schema: eight exclusively owned PostgreSQL schemas
+' ADR: ADR-001, ADR-002, ADR-004, ADR-016, ADR-017, ADR-019
+
+node "Client Environment\nCustomer, Courier, Warehouse Employee,\nSupport Operator, Administrator, commerce channel" as clients
+
+package "Delivery Management System trust boundary" {
+  note "Edge / API entry topology\nImplementation decision not specified" as edge_note
+  node "Application Runtime\nIndependently deployable and scalable services" as runtime {
+    rectangle "Order Service" as order
+    rectangle "Payment Service" as payment
+    rectangle "Warehouse Service" as warehouse
+    rectangle "Delivery Service" as delivery
+    rectangle "Courier Service" as courier
+    rectangle "Assignment Service" as assignment
+    rectangle "Notification Adapter Service" as notification
+    rectangle "Map Adapter Service" as map
+  }
+  node "Messaging Platform\nKafka topology and physical placement\nImplementation decision not specified" as messaging {
+    queue "Canonical event-family topics" as kafka
+  }
+  node "PostgreSQL Platform\nPhysical database topology\nImplementation decision not specified" as postgres {
+    database "order_service" as db_order
+    database "payment_service" as db_payment
+    database "warehouse_service" as db_warehouse
+    database "delivery_service" as db_delivery
+    database "courier_service" as db_courier
+    database "assignment_service" as db_assignment
+    database "notification_adapter_service" as db_notification
+    database "map_adapter_service" as db_map
+  }
+}
+
+node "External Provider Environment" as external {
+  rectangle "Trusted Identity Provider\nProduct not specified" as identity
+  rectangle "Payment Provider" as pay_provider
+  rectangle "Notification Service" as notify_provider
+  rectangle "Map Provider" as map_provider
+}
+
+clients --> runtime : Encrypted REST; authenticated/authorized requests
+runtime ..> kafka : Encrypted Kafka; workload identity
+order --> db_order : Encrypted PostgreSQL; least privilege
+payment --> db_payment : Encrypted PostgreSQL; least privilege
+warehouse --> db_warehouse : Encrypted PostgreSQL; least privilege
+delivery --> db_delivery : Encrypted PostgreSQL; least privilege
+courier --> db_courier : Encrypted PostgreSQL; least privilege
+assignment --> db_assignment : Encrypted PostgreSQL; least privilege
+notification --> db_notification : Encrypted PostgreSQL; least privilege
+map --> db_map : Encrypted PostgreSQL; least privilege
+runtime --> identity : Standards-based identity trust
+payment --> pay_provider : Encrypted provider connection
+notification --> notify_provider : Encrypted provider connection
+map --> map_provider : Encrypted provider connection
+
+note bottom of runtime
+Each service scales independently. Instance counts, compute, network topology,
+cloud, regions, availability zones, load balancing, and packaging are not specified.
+end note
+note bottom of postgres
+One logical owner per schema. Co-location versus separate database deployments
+is an implementation decision; cross-service grants and shared business tables are forbidden.
+end note
+
+legend bottom
+  Logical deployment only. Boundaries express trust and ownership, not selected infrastructure.
+  All undecided physical choices are explicitly marked as implementation decisions.
+endlegend
+@enduml

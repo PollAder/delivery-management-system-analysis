@@ -1,0 +1,105 @@
+@startuml
+title Order creation and Payment authorization
+autonumber
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+actor Customer as customer
+participant "Order Service" as order
+database "order_service\norders, order_items,\nidempotency_records" as orderdb
+database "order_service\noutbox_events" as orderout
+queue "Kafka" as kafka
+database "payment_service\ninbox_events" as payin
+participant "Payment Service" as payment
+database "payment_service\npayments, payment_history" as paydb
+database "payment_service\noutbox_events" as payout
+participant "Payment Provider" as provider <<external>>
+
+note over customer,provider
+Purpose: create one valid Order and asynchronously authorize its Payment
+without a distributed transaction. Request ID, Correlation ID, trace context,
+and stable idempotency identities propagate across their applicable boundaries.
+end note
+
+' OpenAPI: createOrder
+' Business Rule: BR-002, BR-003, BR-009, BR-019, BR-020, BR-022, BR-030
+' Table: order_service.orders, order_service.order_items, order_service.idempotency_records
+' Event: OrderCreated v1.0, PaymentAuthorizationPending v1.0, PaymentAuthorized v1.0, PaymentAuthorizationFailed v1.0
+
+customer -> order : createOrder\nRequest-ID, Correlation-ID, Idempotency-Key\nBearer token
+activate order
+order -> orderdb : begin local transaction
+order -> orderdb : validate idempotency key + request hash
+alt equivalent duplicate command
+  orderdb --> order : original HTTP outcome
+  order --> customer : 201 Created\noriginal Order; same Correlation ID
+else idempotency key reused with different content
+  orderdb --> order : payload conflict
+  order --> customer : 409 Conflict\nstable error + Request/Correlation IDs
+else new valid command
+  order -> orderdb : insert Order CREATED, version=1\ninsert immutable OrderItems
+  order -> orderdb : CREATED -> PAYMENT_PENDING; append Order History\nversion=2
+  order -> orderout : append OrderCreated v1.0\nCREATED fact; same local transaction
+  order -> orderdb : store idempotent 201 outcome; commit
+  order --> customer : 201 Created\nOrder status PAYMENT_PENDING, version=2
+end
+deactivate order
+
+orderout ->> kafka : OrderCreated v1.0\nCorrelation ID + aggregate version
+kafka ->> payin : OrderCreated v1.0\nat-least-once delivery
+payin -> payment : deliver after envelope/schema validation
+activate payment
+payment -> payin : check event_id + payload_hash
+alt event already processed
+  payin --> payment : recorded consumer outcome
+else first delivery
+  payment -> paydb : begin local transaction
+  payment -> paydb : insert Payment PENDING, version=1\nappend Payment History
+  payment -> payout : append PaymentAuthorizationPending v1.0
+  payment -> payin : mark processed; commit local transaction
+  payout ->> kafka : PaymentAuthorizationPending v1.0
+
+  payment -> provider : authorize with provider idempotency identity\nCorrelation/trace context where supported
+  note right of provider
+  External integration contract from OpenSpec;
+  not a Delivery Management System OpenAPI operation.
+  end note
+  alt definitive authorization
+    provider --> payment : authorized + provider reference
+    payment -> paydb : begin local transaction
+    payment -> paydb : PENDING -> AUTHORIZED; version 1 -> 2\nappend Payment History
+    payment -> payout : append PaymentAuthorized v1.0
+    payment -> paydb : commit
+    payout ->> kafka : PaymentAuthorized v1.0
+  else definitive rejection
+    provider --> payment : declined
+    payment -> paydb : begin local transaction
+    payment -> paydb : PENDING -> FAILED; record reason\nappend Payment History
+    payment -> payout : append PaymentAuthorizationFailed v1.0
+    payment -> paydb : commit
+    payout ->> kafka : PaymentAuthorizationFailed v1.0
+  else provider timeout or unknown result
+    provider --> payment : deadline exceeded / ambiguous outcome
+    payment -> paydb : retain PENDING; record reconciliation evidence
+    note over payment,paydb
+    BR-022: reconcile before any new authorization.
+    No false FAILED or independent duplicate attempt.
+    end note
+  else retryable provider error with definitive no-effect result
+    loop bounded retry with exponential backoff + jitter
+      payment -> provider : retry authorization\nsame provider idempotency identity
+      provider --> payment : transient result
+    end
+    opt retry budget exhausted
+      payment -> paydb : retain recoverable PENDING; audit and alert
+    end
+  end
+end
+deactivate payment
+
+note over order,payment
+Order Service consumes PaymentAuthorized or PaymentAuthorizationFailed later
+through its own inbox and local transaction; no service accesses another database.
+end note
+@enduml

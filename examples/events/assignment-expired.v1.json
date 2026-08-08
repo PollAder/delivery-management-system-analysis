@@ -1,0 +1,26 @@
+{
+  "eventId": "00000000-0000-4000-8000-000000000028",
+  "eventType": "AssignmentExpired",
+  "eventVersion": "1.0",
+  "occurredAt": "2026-07-20T14:24:00Z",
+  "producer": "Assignment Service",
+  "correlationId": "dddddddd-0000-4000-8000-000000000004",
+  "causationId": "10000000-0000-4000-8000-000000000028",
+  "traceId": "0000000000000000000000000000001c",
+  "aggregateType": "Assignment",
+  "aggregateId": "66666666-6666-4666-8666-666666666666",
+  "partitionKey": "66666666-6666-4666-8666-666666666666",
+  "payload": {
+    "assignmentId": "66666666-6666-4666-8666-666666666666",
+    "deliveryId": "44444444-4444-4444-8444-444444444444",
+    "courierId": "55555555-5555-4555-8555-555555555555",
+    "status": "EXPIRED",
+    "expiresAt": "2026-07-20T15:20:00Z"
+  },
+  "metadata": {
+    "aggregateVersion": 1,
+    "dataClassification": "INTERNAL",
+    "replayed": false
+  }
+}
+

@@ -1,0 +1,55 @@
+@baseUrl = http://localhost:8080
+@accessToken = synthetic-access-token
+@deliveryId = 9e33d4f4-7cf5-4c16-965f-63eac9895b93
+@assignmentId = 59f6871f-b22f-4c6e-8311-cf3a7812fca9
+@orderId = 7643317e-0d58-4a4f-8b2e-77dce68c1031
+@correlationId = 62db2067-bb2c-4f20-a8e4-cbf30e77939e
+
+### List Deliveries with filter, pagination, sorting — expect 200 (listDeliveries)
+GET {{baseUrl}}/v1/deliveries?pageSize=20&status=ACCEPTED&orderId={{orderId}}&sort=updatedAt
+Authorization: Bearer {{accessToken}}
+X-Request-ID: bce2898e-b0af-4540-ab2a-3840e20fb6f3
+X-Correlation-ID: {{correlationId}}
+
+### Retrieve Delivery — expect 200 and ETag (getDelivery)
+GET {{baseUrl}}/v1/deliveries/{{deliveryId}}
+Authorization: Bearer {{accessToken}}
+X-Request-ID: 76ea8ced-48da-4e40-8c08-f9366b128242
+X-Correlation-ID: {{correlationId}}
+
+### Record pickup — expect 200 and status PICKED_UP (recordDeliveryPickup)
+POST {{baseUrl}}/v1/deliveries/{{deliveryId}}/pickups
+Authorization: Bearer {{accessToken}}
+X-Request-ID: bb4b59ec-3710-41c6-8796-8133d552b2b3
+X-Correlation-ID: {{correlationId}}
+Idempotency-Key: delivery-pickup-demo-20260808-01
+If-Match: "4"
+Content-Type: application/json
+
+{"assignmentId":"{{assignmentId}}","evidenceReference":"pickup-scan-20260808-1552"}
+
+### Record handoff/status update — expect 200 and status DELIVERED (recordDeliveryHandoff)
+POST {{baseUrl}}/v1/deliveries/{{deliveryId}}/handoffs
+Authorization: Bearer {{accessToken}}
+X-Request-ID: aa14328d-de0d-45f2-868a-75be77b2bb0a
+X-Correlation-ID: {{correlationId}}
+Idempotency-Key: delivery-handoff-demo-20260808-01
+If-Match: "5"
+Content-Type: application/json
+
+{"assignmentId":"{{assignmentId}}","evidenceReference":"handoff-proof-20260808-1728"}
+
+### Confirm Delivery — expect 200; only from DELIVERED (confirmDelivery)
+POST {{baseUrl}}/v1/deliveries/{{deliveryId}}/confirmations
+Authorization: Bearer {{accessToken}}
+X-Request-ID: ab04c209-a3ee-4476-890e-7c37b1e3721a
+X-Correlation-ID: {{correlationId}}
+Idempotency-Key: delivery-confirm-demo-20260808-01
+If-Match: "6"
+Content-Type: application/json
+
+{"evidenceReference":"customer-confirmation-654821","reasonCategory":"CUSTOMER_CONFIRMED"}
+
+### Delivery-creation limitation
+# Delivery creation follows OrderPrepared asynchronously; OpenAPI exposes no create-Delivery command.
+
